@@ -1,0 +1,20 @@
+{
+  "domain": "klima_manager",
+  "name": "Klima Manager",
+  "codeowners": [
+    "@flopauw"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api",
+    "recorder"
+  ],
+  "documentation": "https://github.com/flopauw/klima-manager",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/flopauw/klima-manager/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

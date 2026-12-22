@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Klima Manager",
+        "description": "New rooms start in preview mode. If HA Heating Manager is disabled, its configuration will be staged for migration."
+      },
+      "handover": {
+        "title": "Confirm migration",
+        "description": "Local data for {count} rooms is ready. Remove the disabled HA Heating Manager entry in Devices and Services before confirming. This restores the previous operating mode, including active thermostat control if enabled."
+      }
+    },
+    "abort": {
+      "already_configured": "Klima Manager is already configured.",
+      "disable_old": "Disable HA Heating Manager first. Keep its entry for migration.",
+      "invalid_old": "Cannot import settings. Keep the existing entry."
+    },
+    "error": {
+      "remove_old": "Remove the disabled entry first."
+    }
+  }
+}

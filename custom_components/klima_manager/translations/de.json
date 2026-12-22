@@ -1,0 +1,22 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Klima Manager",
+        "description": "Neue Räume starten im Testbetrieb. Bei deaktiviertem HA Heating Manager wird die bisherige Konfiguration zur Übernahme gesichert."
+      },
+      "handover": {
+        "title": "Übernahme bestätigen",
+        "description": "Für {count} Räume liegen lokale Daten bereit. Entferne jetzt den deaktivierten HA-Heating-Manager-Eintrag unter Geräte und Dienste. Mit der Bestätigung übernimmst du auch den bisherigen Betriebsmodus. War die Steuerung aktiv, steuert Klima Manager die Thermostate."
+      }
+    },
+    "abort": {
+      "already_configured": "Klima Manager ist bereits eingerichtet.",
+      "disable_old": "Deaktiviere zuerst HA Heating Manager. Entferne den Eintrag noch nicht.",
+      "invalid_old": "Übernahme nicht möglich. Bisherigen Eintrag behalten."
+    },
+    "error": {
+      "remove_old": "Entferne zuerst den deaktivierten Eintrag."
+    }
+  }
+}
