@@ -1,0 +1,2 @@
+# Home Assistant Core 2025.1.4 with Python 3.12
+pytest-homeassistant-custom-component==0.13.205

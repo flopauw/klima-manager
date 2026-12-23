@@ -50,7 +50,9 @@ async def save_config(hass, connection, msg):
 async def get_preview(hass, connection, msg):
     try:
         manager = manager_for(hass)
-        connection.send_result(msg["id"], sample_preview(hass, manager))
+        result = sample_preview(hass, manager)
+        result["control_error"] = manager.control.status()["error"]
+        connection.send_result(msg["id"], result)
     except (ValueError, TypeError, KeyError) as exc:
         connection.send_error(msg["id"], "preview_failed", str(exc))
 

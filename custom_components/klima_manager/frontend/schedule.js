@@ -33,6 +33,9 @@ export function renderSchedule(panel, main) {
   const label=panel.el("label","Raum"),roomSelect=panel.el("select");
   for(const room of panel.config.rooms){const o=panel.el("option",room.name);o.value=room.id;roomSelect.append(o);}roomSelect.value=r.id;roomSelect.onchange=()=>{panel.scheduleRoom=roomSelect.value;panel.scheduleKey="slots";panel.selectedSlot=null;panel.render();};label.append(roomSelect);main.append(label);
   const key=panel.scheduleKey==="away_slots"?"away_slots":"slots";r[key]??=[];
+  const daySlots = weekday => r[key]
+    .filter(slot => slot.weekdays.includes(weekday))
+    .sort((a, b) => a.start - b.start);
   const modes=panel.el("div",undefined,"room-actions");for(const [k,n] of [["slots","Normal"],["away_slots","Abwesend"]]){const btn=panel.button(n,()=>{panel.scheduleKey=k;panel.selectedSlot=null;panel.render();});if(k===key)btn.className="active";modes.append(btn);}main.append(modes);
   main.append(panel.scheduleCopy(r,[key]));
   const c=panel.card("Wochenübersicht");
@@ -42,17 +45,38 @@ export function renderSchedule(panel, main) {
   for(let d=0;d<7;d++){
     const row=panel.el("div",undefined,"timeline-row"),dayBtn=panel.button(names[d],()=>{panel.scheduleDay=d;panel.selectedSlot=null;panel.render();});if(d===day)dayBtn.className="active";row.append(dayBtn);
     const track=panel.el("div",undefined,"timeline-track");track.setAttribute("aria-label",names[d]+" Heizzeiten");
-    for(const slot of r[key].filter(x=>x.weekdays.includes(d)).sort((a,b)=>a.start-b.start)){
+    for(const slot of daySlots(d)){
       const block=panel.button(slot.end-slot.start>=180?String(slot.temperature).replace(".",","):"",()=>{panel.scheduleDay=d;selectSlot(slot);});
       block.className="timeline-block";block.style.left=(100*slot.start/1440)+"%";block.style.width=(100*(slot.end-slot.start)/1440)+"%";block.style.background=color(slot.temperature);block.title=fmt(slot.start)+"–"+fmt(slot.end)+" · "+slot.temperature+" °C";block.setAttribute("aria-label",names[d]+" "+block.title);track.append(block);
     }row.append(track);c.append(row);
   }
   const legend=panel.el("div",undefined,"timeline-legend");for(const [n,col] of [["Absenkung","#397b9c"],["Normal","#a67732"],["Komfort","#b65b42"]]){const item=panel.el("span",n);item.style.borderLeft="10px solid "+col;legend.append(item);}c.append(legend);main.append(c);
   const daily=panel.card(names[day]+" · Heizphasen");
-  for(const slot of r[key].filter(x=>x.weekdays.includes(day)).sort((a,b)=>a.start-b.start)){
+  for(const slot of daySlots(day)){
     const btn=panel.button(fmt(slot.start)+" – "+fmt(slot.end)+"     "+String(slot.temperature).replace(".",",")+" °C",()=>selectSlot(slot));btn.className="phase";btn.style.borderLeft="5px solid "+color(slot.temperature);daily.append(btn);
   }
-  daily.append(panel.button("+ Heizphase hinzufügen",()=>{const slots=r[key].filter(x=>x.weekdays.includes(day)).sort((a,b)=>a.start-b.start);let start=0,end=1440;for(const slot of slots){if(slot.start>start){end=slot.start;break;}start=Math.max(start,slot.end);}if(start>=end){panel.error="Dieser Tag ist vollständig belegt. Bearbeite oder teile zuerst eine Heizphase.";panel.render();return;}panel.edit(()=>{const slot={weekdays:[day],start,end:Math.min(start+120,end),temperature:r.fallback};r[key].push(slot);panel.selectedSlot=slot;});}));main.append(daily);
+  daily.append(panel.button("+ Heizphase hinzufügen", () => {
+    let start = 0;
+    let end = 1440;
+    for (const slot of daySlots(day)) {
+      if (slot.start > start) {
+        end = slot.start;
+        break;
+      }
+      start = Math.max(start, slot.end);
+    }
+    if (start >= end) {
+      panel.error = "Dieser Tag ist vollständig belegt. Bearbeite oder teile zuerst eine Heizphase.";
+      panel.render();
+      return;
+    }
+    panel.edit(() => {
+      const slot = {weekdays: [day], start, end: Math.min(start + 120, end), temperature: r.fallback};
+      r[key].push(slot);
+      panel.selectedSlot = slot;
+    });
+  }));
+  main.append(daily);
   const slot=panel.selectedSlot;if(!r[key].includes(slot))return;
   const ed=panel.card("Heizphase bearbeiten");ed.append(panel.el("p","Änderungen gelten für die ausgewählten Wochentage."));
   const weekdays=panel.el("div",undefined,"day-chips");for(let d=0;d<7;d++){const btn=panel.button(names[d],()=>panel.edit(()=>{slot.weekdays=slot.weekdays.includes(d)?slot.weekdays.filter(x=>x!==d):[...slot.weekdays,d].sort();}));if(slot.weekdays.includes(d))btn.className="active";weekdays.append(btn);}ed.append(weekdays);

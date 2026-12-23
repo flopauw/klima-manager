@@ -48,3 +48,23 @@ editor.renderSchedule(main);
 actions.get("Phase teilen")();
 assert.deepEqual(room.away_slots.map(s => [s.start, s.end]), [[0, 60], [60, 120]]);
 assert.notEqual(room.away_slots[0].weekdays, room.away_slots[1].weekdays);
+
+// Even if the room snapshot is unchanged, a recovery error must refresh the panel.
+async function testControlError() {
+  const panel = Object.create(Panel.prototype);
+  let renders = 0;
+  let error = "Legacy restore pending: automation.old";
+  Object.assign(panel, {
+    isConnected: true, config: {}, tab: "overview", live: false,
+    results: {}, alerts: [], shadowRoot: {querySelector: () => null},
+    call: async () => ({rooms: {}, preview_only: true, control_error: error}),
+    render: () => { renders++; },
+  });
+  await panel.refreshLive();
+  assert.equal(panel.controlError, error);
+  error = null;
+  await panel.refreshLive();
+  assert.equal(panel.controlError, null);
+  assert.equal(renders, 2);
+}
+testControlError().catch(error => { console.error(error); process.exitCode = 1; });

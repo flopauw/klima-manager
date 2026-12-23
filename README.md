@@ -32,6 +32,20 @@ Lege einen Raum an, ordne seine Heizkörperthermostate zu und ergänze bei Bedar
 
 Optional kannst du bisherige Heizregeln als kommagetrennte IDs angeben (z. B. `automation.heizung_bad, switch.schedule_buero`). Nur diese Regeln werden ausgeschaltet und laufende Automationsaktionen gestoppt. **Steuerung beenden** stellt deren vorherigen Ein/Aus-Zustand wieder her. Ohne Altregeln bleiben die zuletzt gesetzten Thermostatwerte bestehen. Prüfe nach einem Update den Betriebsmodus und die tatsächlichen Gerätezustände.
 
+### Wenn die Steuerung nicht startet oder anhält
+
+Beim manuellen Aktivieren prüft der Klima Manager alle Räume, bevor er alte Regeln ausschaltet. Unmittelbar vor den ersten Thermostatbefehlen prüft er erneut. Fehlt eine verwertbare Raumtemperatur oder kann ein Thermostat die geplante Aktion nicht ausführen, bricht die Übernahme ab. Ein bereits passender Sollwert ist in Ordnung.
+
+Scheitert ein Gerätebefehl im Betrieb, stoppt die Steuerung **für alle Räume**. Alte Regeln können mehrere Räume gleichzeitig bedienen. Der Manager versucht deshalb, alle übernommenen Regeln gemeinsam wiederherzustellen. Bereits gesendete Thermostatwerte bleiben bestehen. Eine fehlende Messung im laufenden Betrieb kann dagegen zu einer Raumwarnung führen, ohne die gesamte Steuerung zu stoppen.
+
+1. Lies den Hinweis in der Übersicht und prüfe in Home Assistant die Messwerte und die Erreichbarkeit des betroffenen Geräts.
+2. Prüfe bei `Legacy restore pending` die genannten Automationen oder Zeitpläne. Der Manager versucht die Wiederherstellung alle 30 Sekunden erneut. Warte, bis die Wiederherstellung abgeschlossen ist.
+3. Vergleiche die tatsächlichen Thermostatwerte und den Ein/Aus-Zustand der Altregeln mit dem gewünschten Betrieb. Aktiviere die Steuerung erst wieder, wenn die Ursache behoben ist. Gib die zu übernehmenden Regeln erneut an.
+
+### Manuelle Temperatur bis zur nächsten Heizphase
+
+Beim Setzen zählt die nächste Start- oder Endzeit des gerade aktiven Plans. Der Abwesenheitsplan gilt nur, wenn alle zugeordneten Personen sicher abwesend sind und dieser Plan Heizzeiten enthält. Sonst gilt der Normalplan. Die Ablaufzeit bleibt bei späteren Anwesenheitswechseln bestehen. Fehlt eine nächste Phase, wähle eine feste Dauer.
+
 ### Wochenpläne kopieren
 
 Unter **Räume** kannst du beim Einrichten beide Wochenpläne eines anderen Raums kopieren. Unter **Heizzeiten** kopierst du nur die ausgewählte Variante (Normal oder Abwesend). Vorhandene Pläne werden nach Bestätigung ersetzt. Geräte, Personen und Grundtemperatur bleiben erhalten. Prüfe den Entwurf und wähle **Änderungen speichern**.
@@ -52,12 +66,21 @@ Nach über 30 Minuten ohne Meldung des Raumfühlers nutzt der Manager die lokale
 - **Für KI** enthält eine Analyseanleitung, die aktuelle Konfiguration, Datenqualität, Messwerte und das Ereignisprotokoll.
 - **Für Menschen und KI** kombiniert beide Ordner.
 
-Die Auswertung nutzt den Home-Assistant-Recorder. Fehlen Werte, prüfe die Aufbewahrungsdauer und ob der Raumthermostat aufgezeichnet wird. Der Bericht schreibt Messwerte bis zur nächsten Meldung fort. Heizzeiten erlauben keine Verbrauchsberechnung.
+Das lokale Ereignisjournal umfasst höchstens 30 Tage und 20.000 Einträge. Ältere Ereignisse können daher auch bei längerer Recorder-Aufbewahrung fehlen. Die Auswertung nutzt den Home-Assistant-Recorder. Fehlen Werte, prüfe die Aufbewahrungsdauer und ob der Raumthermostat aufgezeichnet wird. Der Bericht schreibt Messwerte bis zur nächsten Meldung fort. Heizzeiten erlauben keine Verbrauchsberechnung.
 
 Der Export überträgt keine Daten automatisch an einen KI-Dienst. Prüfe Dateien vor der Weitergabe. Auch pseudonymisierte Zeitpläne können Rückschlüsse auf Anwesenheit zulassen.
 
 ## Entwicklung und Fehlerberichte
 
-`python3 -m unittest discover -s tests` prüft die Logik. Ein Test mit realen Geräten bleibt erforderlich. Bitte gib bei [Fehlerberichten](https://github.com/flopauw/klima-manager/issues) die Versionen von Home Assistant und Klima Manager, den Betriebsmodus und Schritte zur Reproduktion an. Veröffentliche keine privaten Exporte.
+Die folgenden Befehle prüfen die Logik sowie den Wochenplaneditor und die Dashboard-Karten mit simulierten Browser-Elementen. Nutze Python 3.12 und Node.js 22.12 oder neuer.
+
+```sh
+python3 -m unittest discover -s tests
+python3 -m compileall -q custom_components
+node tests/schedule_copy.js
+node tests/cards.js
+```
+
+Die separaten [Home-Assistant-Tests](.github/workflows/ha-tests.yml) prüfen Einrichtung und WebSocket-Zugriffe in einer isolierten Testumgebung. Ein Test mit realen Geräten bleibt erforderlich. Bitte gib bei [Fehlerberichten](https://github.com/flopauw/klima-manager/issues) die Versionen von Home Assistant und Klima Manager, den Betriebsmodus und Schritte zur Reproduktion an. Veröffentliche keine privaten Exporte.
 
 [MIT-Lizenz](LICENSE)

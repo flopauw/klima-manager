@@ -1,3 +1,11 @@
+# Unveröffentlicht
+
+- Die Aktivierung prüft alle Räume vor der Übernahme und erneut vor dem ersten Gerätebefehl.
+- Die Übersicht zeigt Fehler der Steuerung und ausstehende Wiederherstellungen. Bei einem fehlgeschlagenen Gerätebefehl enthält die Meldung die Geräte-ID.
+- Manuelle Sollwerte bis zur nächsten Phase richten sich nach dem beim Setzen aktiven Heizplan.
+- Der Link der Übersichtskarte öffnet wieder den Klima Manager. Der Wochenplaneditor ist ein eigenes Modul.
+- Panel und Analyseexport nutzen die Versionsnummer aus dem Integrationsmanifest.
+
 # Klima Manager 1.0.0
 
 Erste eigenständige Version mit lokaler Heizungssteuerung, kopierbaren Wochenplänen, Fensterregeln, Urlaub und temperaturabhängiger Nachregelung. Bestehende Installationen des HA Heating Managers können ihre Einstellungen und die lokale Analysehistorie übernehmen.

@@ -18,3 +18,5 @@ jobs:
       - run: node --check custom_components/klima_manager/frontend/panel.js
       - run: node --check custom_components/klima_manager/frontend/cards.js
       - run: node tests/schedule_copy.js
+      - run: node --check custom_components/klima_manager/frontend/schedule.js
+      - run: node tests/cards.js
