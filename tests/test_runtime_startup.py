@@ -84,3 +84,71 @@ class StartupTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "Invalid"):
             await r.activate(["switch.lamp"])
         r.hass.services.async_call.assert_not_awaited()
+
+    def takeover(self, plans):
+        r, states, store = self.make()
+        r.ready = True
+        rooms = [{"id": name, "thermostats": ["climate." + name]} for name in plans]
+        r.manager = SimpleNamespace(configuration=lambda: {"rooms": rooms})
+        r.controller.sample = lambda: {"rooms": {
+            name: {"proposed_actuation": plan} for name, plan in plans.items()
+        }}
+        states["automation.old"] = SimpleNamespace(state="on")
+
+        async def service(domain, action, data, **kwargs):
+            if domain == "automation":
+                states["automation.old"].state = action.removeprefix("turn_")
+            else:
+                raise RuntimeError("device error")
+
+        r.hass.services.async_call.side_effect = service
+        return r, states, store
+
+    async def test_unready_room_does_not_disable_legacy(self):
+        from custom_components.klima_manager.actuation import plan_room
+        room = {"thermostats": ["climate.a"]}
+        for decision in ({}, {"actual_temperature": 18, "mode": "heat", "temperature": 20}):
+            plan = plan_room(room, decision, {})
+            r, states, store = self.takeover({"a": plan})
+            with self.assertRaisesRegex(ValueError, plan["warnings"][0]):
+                await r.activate(["automation.old"])
+            r.hass.services.async_call.assert_not_awaited()
+            store.async_save.assert_not_awaited()
+            self.assertEqual(states["automation.old"].state, "on")
+            self.assertFalse(r.active)
+
+    async def test_no_change_and_advisories_allow_activation(self):
+        for warnings in ([], ["frost_protection"], ["internal_sensor_stale:climate.a"]):
+            r, _, _ = self.takeover({"a": {"commands": [], "warnings": warnings}})
+            await r.activate(["automation.old"])
+            self.assertTrue(r.permitted())
+            r.hass.services.async_call.assert_awaited_once()
+
+    async def test_second_check_precedes_first_command(self):
+        command = {"entity_id": "climate.a", "service": "set_temperature", "data": {"temperature": 19}}
+        plans = {"a": {"commands": [command]}, "b": {"commands": [], "warnings": []}}
+        r, states, _ = self.takeover(plans)
+        service = r.hass.services.async_call.side_effect
+
+        async def lose_reading(*args, **kwargs):
+            await service(*args, **kwargs)
+            plans["b"]["warnings"] = ["room_temperature_unavailable"]
+
+        r.hass.services.async_call.side_effect = lose_reading
+        with self.assertRaisesRegex(RuntimeError, "b: room_temperature_unavailable"):
+            await r.activate(["automation.old"])
+        self.assertEqual([call.args[1] for call in r.hass.services.async_call.await_args_list],
+                         ["turn_off", "turn_on"])
+        self.assertEqual(states["automation.old"].state, "on")
+        self.assertFalse(r.active)
+
+    async def test_live_device_error_stops_control_and_restores_legacy(self):
+        plan = {"commands": []}
+        r, states, _ = self.takeover({"a": plan})
+        await r.activate(["automation.old"])
+        plan["commands"].append({"entity_id": "climate.a", "service": "set_temperature",
+                                 "data": {"temperature": 19}})
+        await r.tick()
+        self.assertFalse(r.active)
+        self.assertEqual(states["automation.old"].state, "on")
+        self.assertIn("climate.a: device error", r.status()["error"])

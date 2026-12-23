@@ -25,3 +25,26 @@ copy();
 assert.deepEqual(target.away_slots,[]);
 assert.equal(target.fallback,17);
 assert.equal(p.dirty,true);
+
+// Exercise the extracted editor through the panel, including both schedule modes.
+const editor = Object.create(Panel.prototype);
+const room = {id: "r", name: "Raum", fallback: 18, slots: [], away_slots: []};
+editor.config = {rooms: [room]};
+editor.render = () => {};
+editor.el = (tag, text) => ({tag, text, style: {}, append() {}, setAttribute() {}});
+const actions = new Map();
+editor.button = (text, fn) => {
+  actions.set(text, fn);
+  return editor.el("button", text);
+};
+const main = editor.el("main");
+editor.renderSchedule(main);
+actions.get("Abwesend")();
+editor.renderSchedule(main);
+actions.get("+ Heizphase hinzufügen")();
+assert.deepEqual(room.slots, []);
+assert.deepEqual(room.away_slots, [{weekdays: [0], start: 0, end: 120, temperature: 18}]);
+editor.renderSchedule(main);
+actions.get("Phase teilen")();
+assert.deepEqual(room.away_slots.map(s => [s.start, s.end]), [[0, 60], [60, 120]]);
+assert.notEqual(room.away_slots[0].weekdays, room.away_slots[1].weekdays);

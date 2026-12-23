@@ -48,7 +48,7 @@ async def build_export(hass,manager,days,include_presence,extras,pseudonymize=Fa
         raise ValueError("Too many sources; maximum 200")
     result={"schema":"klima-manager.analysis.v1","generated_at":now.isoformat(),
             "period":{"start":start.isoformat(),"end":now.isoformat()},
-            "integration_version":"1.0.0","timezone":str(hass.config.time_zone),"temperature_unit":str(hass.config.units.temperature_unit),
+            "integration_version":manager.version,"timezone":str(hass.config.time_zone),"temperature_unit":str(hass.config.units.temperature_unit),
             "configuration_at_export":config,"current_decisions":sample_preview(hass,manager),
             "current_control":{k:v for k,v in manager.control.status().items() if k!="legacy"},
             "parameters":{"compensation_limit_celsius":3,"fallback_tick_seconds":30},

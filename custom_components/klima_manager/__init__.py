@@ -22,7 +22,15 @@ async def async_setup_entry(hass, entry):
         config = await import_once(hass, entry, store)
     if config is None:
         config = {"rooms": [], "rules": []}
-    entry.runtime_data = HeatingManager(store, config)
+    from homeassistant.loader import async_get_integration
+
+    def state_for(entity_id):
+        state = hass.states.get(entity_id)
+        return state.state if state is not None else None
+
+    integration = await async_get_integration(hass, DOMAIN)
+    entry.runtime_data = HeatingManager(store, config, state_for=state_for)
+    entry.runtime_data.version = str(integration.version)
     entry.runtime_data.journal=AnalysisJournal(Store(hass,1,f'{DOMAIN}.analysis.{entry.entry_id}'))
     await entry.runtime_data.journal.load()
     entry.runtime_data.journal.record('integration_setup',entry.runtime_data.configuration())
@@ -30,16 +38,17 @@ async def async_setup_entry(hass, entry):
     entry.runtime_data.control = runtime
     await runtime.setup()
     register_api(hass)
-    url = "/klima_manager_static/v100/panel.js"
+    url = f"/klima_manager_static/v{entry.runtime_data.version}/panel.js"
     if not hass.data.get(f"{DOMAIN}_static_registered"):
         await hass.http.async_register_static_paths([
+            StaticPathConfig(url.rsplit("/", 1)[0] + "/schedule.js", str(Path(__file__).parent / "frontend" / "schedule.js"), False),
             StaticPathConfig(url, str(Path(__file__).parent / "frontend" / "panel.js"), False),
             StaticPathConfig("/klima_manager_static/cards.js", str(Path(__file__).parent / "frontend" / "cards.js"), False)
         ])
         hass.data[f"{DOMAIN}_static_registered"] = True
     await panel_custom.async_register_panel(
         hass, frontend_url_path="klima-manager",
-        webcomponent_name="klima-manager-panel-v100", module_url=url,
+        webcomponent_name="klima-manager-panel", module_url=url,
         sidebar_title="Klima Manager", sidebar_icon="mdi:radiator",
         require_admin=True, embed_iframe=False,
     )

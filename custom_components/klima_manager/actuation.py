@@ -5,6 +5,22 @@ from decimal import Decimal, ROUND_HALF_UP
 def numeric(value):
     return isinstance(value,(int,float)) and not isinstance(value,bool) and isfinite(value)
 
+def check_takeover(result):
+    """Validate all rooms before any takeover commands, including partial plans."""
+    if not result["rooms"]:
+        raise ValueError("No rooms")
+    # These notices still leave a usable target. Unknown warnings fail closed.
+    advisory = {"frost_protection", "internal_sensor_stale"}
+    blockers = [
+        f"{room_id}: {warning}"
+        for room_id, room in result["rooms"].items()
+        for warning in room["proposed_actuation"].get("warnings", [])
+        if warning.partition(":")[0] not in advisory
+    ]
+    if blockers:
+        raise ValueError("Steuerung nicht bereit: " + ", ".join(blockers))
+
+
 def plan_room(room, decision, devices, frost=7, *, regulation=None, now=0, advance=False):
     """Return proposed service calls and warnings; refuse ambiguous capabilities.
 

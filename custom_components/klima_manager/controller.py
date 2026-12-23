@@ -1,7 +1,7 @@
 """Opt-in command execution. Preview remains the default."""
 import asyncio
 import logging
-from datetime import timedelta
+from .actuation import check_takeover
 _LOGGER=logging.getLogger(__name__)
 
 class Controller:
@@ -18,21 +18,27 @@ class Controller:
         async with self.lock:
             pass
 
-    async def tick(self):
+    async def tick(self, *, initial=False):
         async with self.lock:
             if not self.enabled or not self.permitted():
                 return False
             try:
                 result=self.sample()
+                if initial:
+                    # Sensors can change while legacy rules are being disabled.
+                    check_takeover(result)
                 for room in result["rooms"].values():
                     for command in room["proposed_actuation"]["commands"]:
                         if not self.enabled or not self.permitted():
                             return False
-                        await self.send(command)
+                        try:
+                            await self.send(command)
+                        except Exception as exc:
+                            raise RuntimeError(f"{command['entity_id']}: {exc}") from exc
                 self.last_error=None
                 return True
             except Exception as exc:
                 self.last_error=str(exc)
                 self.enabled=False
-                _LOGGER.exception("Heating control stopped after command failure")
+                _LOGGER.exception("Heating control stopped")
                 return False

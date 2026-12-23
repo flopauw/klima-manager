@@ -6,7 +6,8 @@ from .preview import preview
 from .history import PreviewHistory
 
 class HeatingManager:
-    def __init__(self, store, config):
+    def __init__(self, store, config, *, state_for=lambda _: None):
+        self._state_for = state_for
         self._store = store
         self._config = deepcopy(validate_config(config))
         self._lock = asyncio.Lock()
@@ -41,7 +42,7 @@ class HeatingManager:
             if kind == "auto":
                 room.pop("hold", None)
             else:
-                room["hold"] = new_hold(room, now, kind, value, minutes, override)
+                room["hold"] = new_hold(room, now, kind, value, minutes, override, state_for=self._state_for)
             validate_config(candidate)
             await self._store.async_save(candidate)
             self._config = candidate

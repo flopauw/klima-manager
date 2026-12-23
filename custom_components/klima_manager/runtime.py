@@ -3,6 +3,7 @@ from datetime import timedelta
 import asyncio
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
+from .actuation import check_takeover
 from .controller import Controller
 
 class Runtime:
@@ -24,7 +25,7 @@ class Runtime:
         self.in_control_tick = False
 
         def control_sample():
-            self.in_control_tick = True
+            self.in_control_tick = self.active  # A preflight must not advance regulation.
             try:
                 return sample(hass, manager)
             finally:
@@ -137,6 +138,7 @@ class Runtime:
                 raise ValueError("Invalid heating automation or schedule")
             if not self.manager.configuration()["rooms"]:
                 raise ValueError("No rooms")
+            check_takeover(self.controller.sample())
             snapshot={}
             for e in entities:
                 state=self.hass.states.get(e)
@@ -150,8 +152,10 @@ class Runtime:
                     await self.hass.services.async_call(e.split(".")[0],"turn_off",{"stop_actions":True} if e.startswith("automation.") else {},target={"entity_id":e},blocking=True)
                 self.active=True
                 self.controller.enabled=True
-                if not self.permitted() or not await self.controller.tick():
-                    raise RuntimeError("Initial execution failed")
+                if not self.permitted():
+                    raise RuntimeError("Legacy interlock")
+                if not await self.controller.tick(initial=True):
+                    raise RuntimeError(self.controller.last_error or "Initial execution failed")
                 await self.store.async_save({"active":True,"legacy":snapshot})
                 if getattr(self.manager,"journal",None):self.manager.journal.record("control_activated",{})
             except Exception:

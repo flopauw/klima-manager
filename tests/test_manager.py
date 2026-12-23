@@ -45,3 +45,27 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("climate.a", manager.referenced_entities())
         result = manager.evaluate({"binary_sensor.a": "on"}, datetime.now(timezone.utc))
         self.assertEqual(result["b"]["reason"], "window")
+
+    async def test_next_phase_uses_current_schedule(self):
+        now = datetime(2026, 12, 21, 10, tzinfo=timezone.utc)
+        for presence, has_away_plan, expected in [
+            (["home"], True, "18:00"),
+            ([], True, "18:00"),
+            (["unknown"], True, "18:00"),
+            (["not_home", "unavailable"], True, "18:00"),
+            (["work", "home"], True, "18:00"),
+            (["not_home"], False, "18:00"),
+            (["work", "not_home"], True, "10:30"),
+        ]:
+            with self.subTest(presence=presence, has_away_plan=has_away_plan):
+                config = sample()
+                room = config["rooms"][0]
+                states = {f"person.p{i}": value for i, value in enumerate(presence)}
+                room["persons"] = list(states)
+                slot = {"weekdays": [0], "start": 1080, "end": 1200, "temperature": 20}
+                room["slots"] = [slot]
+                room["away_slots"] = [dict(slot, start=630)] if has_away_plan else []
+                manager = HeatingManager(AsyncMock(), config, state_for=states.get)
+                result = await manager.set_hold("a", now, "next_phase", 22)
+                self.assertEqual(result["rooms"][0]["hold"]["expires"],
+                                 f"2026-12-21T{expected}:00+00:00")

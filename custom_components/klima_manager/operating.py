@@ -71,9 +71,19 @@ def validate_operation(config):
             if not created < end <= created + timedelta(hours=2):
                 raise ValueError("Window override limited to two hours")
 
-def next_boundary(now, room):
+def active_schedule(room, state_for):
+    people = room.get("persons", [])
+    away = bool(people) and all(
+        state_for(person) not in (None, "home", "unknown", "unavailable")
+        for person in people
+    )
+    slots = room.get("away_slots") if away else None
+    return away, slots or room.get("slots", [])
+
+
+def next_boundary(now, room, state_for):
     # Check actual UTC minute instants so daylight-saving transitions are respected.
-    slots = room.get("slots", []) + room.get("away_slots", [])
+    _, slots = active_schedule(room, state_for)
     boundaries = {(day, m) for s in slots for day in s["weekdays"] for m in (s["start"], s["end"]) if m < 1440}
     boundaries |= {((day+1)%7, 0) for s in slots for day in s["weekdays"] if s["end"] == 1440}
     t = now.astimezone(timezone.utc).replace(second=0, microsecond=0)
@@ -83,14 +93,14 @@ def next_boundary(now, room):
             return candidate
     return None
 
-def new_hold(room, now, kind, value, minutes=60, override=False):
+def new_hold(room, now, kind, value, minutes=60, override=False, *, state_for=lambda _: None):
     temperature(value)
     if kind not in ("next_phase", "duration", "permanent"):
         raise ValueError("Invalid hold duration")
     now_utc = now.astimezone(timezone.utc)
     hold = {"kind":kind, "temperature":value, "created":now_utc.isoformat()}
     if kind == "next_phase":
-        end = next_boundary(now, room)
+        end = next_boundary(now, room, state_for)
         if end is None:
             raise ValueError("No upcoming schedule phase; select a duration instead")
         hold["expires"] = end.astimezone(timezone.utc).isoformat()
