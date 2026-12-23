@@ -1,4 +1,4 @@
-# Unveröffentlicht
+# Klima Manager 1.0.1
 
 - Die Aktivierung prüft alle Räume vor der Übernahme und erneut vor dem ersten Gerätebefehl.
 - Die Übersicht zeigt Fehler der Steuerung und ausstehende Wiederherstellungen. Bei einem fehlgeschlagenen Gerätebefehl enthält die Meldung die Geräte-ID.

@@ -16,7 +16,7 @@ Alternativ kopierst du den gesamten Ordner `custom_components/klima_manager` nac
 1. Sichere Home Assistant und exportiere die Raumkonfiguration. Installiere Klima Manager und starte Home Assistant neu. Lass den bisherigen Eintrag zunächst bestehen.
 2. Deaktiviere den bisherigen Eintrag unter **Geräte & Dienste**. Während des Wechsels bleiben die Thermostate auf den zuletzt gesetzten Werten.
 3. Füge **Klima Manager** hinzu. Prüfe, ob die angezeigte Raumanzahl stimmt. Erst wenn die Übernahme bereitsteht, entferne den deaktivierten alten Eintrag und bestätige im neuen Dialog. Der bisherige Betriebsmodus einschließlich aktiver Steuerung wird übernommen.
-4. Kontrolliere Raumwerte, Steuerung und Dashboard. Ersetze die alte Kartenressource durch `/klima_manager_static/cards.js?v=1.0.0` als JavaScript-Modul. Die alten Kartentypen bleiben kompatibel. Entferne anschließend das alte Paket aus dem Marketplace.
+4. Kontrolliere Raumwerte, Steuerung und Dashboard. Ersetze die alte Kartenressource durch `/klima_manager_static/cards.js?v=1.0.1` als JavaScript-Modul. Die alten Kartentypen bleiben kompatibel. Entferne anschließend das alte Paket aus dem Marketplace.
 
 ## Dashboard
 
