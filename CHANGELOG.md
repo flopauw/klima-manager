@@ -1,3 +1,7 @@
+# Klima Manager 1.0.2
+
+- Der Sensor „Nächste Heizphase“ verwendet wieder den aktuellen Anwesenheitsstatus und zeigt denselben Phasenwechsel wie eine neue manuelle Temperatureinstellung. Behebt den Fehler beim Aktualisieren des Sensors in 1.0.1.
+
 # Klima Manager 1.0.1
 
 - Die Aktivierung prüft alle Räume vor der Übernahme und erneut vor dem ersten Gerätebefehl.

@@ -26,7 +26,9 @@ class RoomSensor(RoomEntity,SensorEntity):
         if self.key=="actual":return d.get("actual_temperature")
         if self.key=="target":return d.get("temperature")
         if self.key=="reason":return d.get("reason")
-        if self.key=="next":return next_boundary(dt_util.now(),self.room) if self.room else None
+        if self.key == "next":
+            room = self.room
+            return next_boundary(dt_util.now(), room, self.manager.state_for) if room else None
         values=self.extra_state_attributes.get("per_thermostat",{})
         return round(sum(values.values())/len(values),2) if values else None
     @property
