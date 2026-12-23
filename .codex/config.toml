@@ -1,0 +1,4 @@
+# Project-scoped settings; do not override the main model or permissions.
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 4
