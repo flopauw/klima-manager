@@ -42,6 +42,7 @@ class HeatingManagerPanel extends HTMLElement {
     this.results=preview.rooms;
     this.alerts=preview.alerts||[];
     this.topology=preview.topology;
+    this.moisture=preview.moisture;
     this.controlError=preview.control_error;
     this.live=preview.preview_only===false;
   }
@@ -132,13 +133,13 @@ class HeatingManagerPanel extends HTMLElement {
   el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
   button(label,fn){const b=this.el("button",label);b.disabled=this.busy;b.onclick=fn;return b;}
   edit(fn){fn();this.dirty=true;this.render();}
-  field(label,value,onchange,type="text"){
+  field(label,value,onchange,type="text",attributes){
     const field=this.el("label",label),input=this.el("input");
     input.type=type;
     input.value=value??"";
-    if(type==="number"){input.min=5;input.max=30;input.step=.5;}
+    if(type==="number")Object.assign(input,attributes??{min:5,max:30,step:.5});
     input.oninput=()=>{
-      onchange(type==="number"?Number(input.value):input.value);
+      onchange(type==="number"?(attributes&&input.value===""?null:Number(input.value)):input.value);
       this.dirty=true;
       this.saveButton.disabled=this.busy;
       this.dirtyHint.hidden=false;
@@ -170,11 +171,71 @@ class HeatingManagerPanel extends HTMLElement {
     if(value)record[key]=value;
     else delete record[key];
   }
-  sensorField(label,record,key,measurement,emptyLabel="Keine Quelle"){
+  sensorField(label,record,key,measurement,emptyLabel="Keine Quelle",onchange){
     const value=record[key]||"";
     const options=this.choices(measurement==="status"?"binary_sensor":"sensor",value?[value]:[],measurement);
     return this.selectField(label,[{id:"",name:emptyLabel},...options],value,
-      selected=>this.edit(()=>this.setOptionalField(record,key,selected)));
+      selected=>this.edit(()=>{
+        this.setOptionalField(record,key,selected);
+        onchange?.();
+      }));
+  }
+  renderOutdoorSetup(main){
+    const card=this.card("Außenklima");
+    const outdoor=this.config.outdoor??{};
+    const update=()=>this.setOptionalField(this.config,"outdoor",Object.keys(outdoor).length?outdoor:null);
+    card.append(
+      this.sensorField("Außentemperaturfühler",outdoor,"sensor","temperature",undefined,update),
+      this.sensorField("Relative Außenfeuchte",outdoor,"humidity_sensor","humidity",undefined,update),
+      this.sensorField("Absolute Außenfeuchte",outdoor,"absolute_sensor","absolute",undefined,update),
+    );
+    main.append(card);
+  }
+  ventilationSetup(room){
+    const fields=this.el("fieldset");
+    fields.append(this.el("legend","Lüftung"));
+    const settings=room.ventilation??{};
+    const set=(key,value)=>{
+      room.ventilation=settings;
+      settings[key]=value;
+    };
+    const checkbox=(label,key)=>this.checks(label,[{id:"on",name:"Aktivieren"}],
+      settings[key]?["on"]:[],values=>set(key,values.length>0));
+    const number=(label,key,defaultValue,attributes)=>this.field(label,
+      settings[key]??defaultValue,value=>set(key,value),"number",attributes);
+    const delta={min:0,max:100,step:.1},minutes={min:0,max:10080,step:1};
+    fields.append(checkbox("Lüftungsempfehlungen","enabled"));
+    if(!settings.enabled)return fields;
+    const persons=settings.persons??[];
+    const targets=this.choices("notify",settings.target?[settings.target]:[]);
+    fields.append(
+      this.checks("Anwesenheit",this.choices("person",persons),persons,value=>set("persons",value)),
+      this.el("small","Mindestens eine ausgewählte Person muss zu Hause sein. Die Empfehlung benötigt einen zugeordneten Fensterkontakt."),
+      this.field("Zeitfenster ab",settings.start??"00:00",value=>set("start",value),"time"),
+      this.field("Zeitfenster bis",settings.end??"00:00",value=>set("end",value),"time"),
+      this.el("small","Von 00:00 bis 00:00 gilt ganztags. Ein Zeitfenster kann über Mitternacht reichen."),
+      number("Öffnungsschwelle (g/m³)","open_delta",1.2,delta),
+      number("Schließschwelle (g/m³)","close_delta",0,delta),
+      this.checks("Relative Außenfeuchte als Bedingung",[{id:"on",name:"Grenzwert anwenden"}],
+        settings.outdoor_rh!==null?["on"]:[],values=>set("outdoor_rh",values.length?50:null)),
+    );
+    if(settings.outdoor_rh!==null)fields.append(
+      number("Relative Außenfeuchte über (%)","outdoor_rh",50,{min:0,max:100,step:.1}));
+    fields.append(
+      number("Mindestdauer (Minuten)","minimum_minutes",0,minutes),
+      checkbox("Lüftungsnachrichten","notify"),
+    );
+    if(settings.notify)fields.append(
+      this.selectField("Nachrichtenziel",[{id:"",name:"Nur im Panel anzeigen"},...targets],
+        settings.target??"",value=>this.edit(()=>{
+          room.ventilation=settings;
+          this.setOptionalField(settings,"target",value);
+        })),
+      number("Wiederholung (Minuten, 0 = aus)","repeat_minutes",0,minutes),
+      number("Schließ-Erinnerung bei höchstens 2 °C außen (Minuten, 0 = aus)","reminder_minutes",300,minutes),
+      this.el("p","Nachrichten werden nur bei aktiver Steuerung gesendet. Bestehende Lüftungsautomationen können dieselbe Meldung senden.","notice"),
+    );
+    return fields;
   }
   ruleContacts(excludeRoom){
     return new Set(this.config.rooms
@@ -226,6 +287,7 @@ class HeatingManagerPanel extends HTMLElement {
         room.kind??"heating",kind=>this.setRoomKind(room,kind)),
       this.sensorField("Temperaturfühler",room,"sensor","temperature",observation?"Kein Temperaturfühler":"Interne Thermostatmessung"),
       this.sensorField("Luftfeuchtefühler",room,"humidity_sensor","humidity"),
+      this.sensorField("Absolutfeuchtefühler",room,"absolute_sensor","absolute"),
     );
     const contacts=room.contacts??[];
     card.append(this.checks("Fensterkontakte",this.choices("binary_sensor",contacts),contacts,ids=>room.contacts=ids));
@@ -255,6 +317,7 @@ class HeatingManagerPanel extends HTMLElement {
       }
       card.append(this.scheduleCopy(room,["slots","away_slots"]));
     }
+    card.append(this.ventilationSetup(room));
     card.append(this.button("Raum entfernen",()=>{
       if(!confirm("Raum und zugehörige Regelverweise entfernen?"))return;
       this.edit(()=>{
@@ -422,10 +485,71 @@ class HeatingManagerPanel extends HTMLElement {
       }
       card.append(this.el("h3",label),list);
     }
-    for(const room of this.config.rooms){
-      if(room.humidity_sensor)this.bindReading(card,room.humidity_sensor,"humidity_sensor",room.name+" · Luftfeuchte");
+    if(!this.moisture){
+      for(const room of this.config.rooms){
+        if(room.humidity_sensor)this.bindReading(card,room.humidity_sensor,"humidity_sensor",room.name+" · Luftfeuchte");
+      }
     }
     if(card.children.length>1)main.append(card);
+  }
+  renderMoisture(main){
+    if(!this.moisture)return;
+    const rooms=this.config.rooms.filter(room=>room.humidity_sensor||room.absolute_sensor||room.ventilation?.enabled);
+    if(!this.config.outdoor&&!rooms.length)return;
+    const card=this.card("Raumklima und Lüftung");
+    const format=value=>value.toLocaleString("de-DE",{maximumFractionDigits:2});
+    const bind=(parent,tag,text,cls)=>{
+      const line=this.el(tag,"",cls);
+      const update=()=>{
+        const next=text();
+        if(line.textContent!==next)line.textContent=next;
+        line.hidden=!next;
+      };
+      this.readingUpdates.push(update);
+      update();
+      parent.append(line);
+    };
+    const readings=(name,getSample)=>{
+      const group=this.el("div");
+      group.append(this.el("h3",name));
+      for(const [key,label] of [["temperature","Temperatur"],["relative","Relative Luftfeuchte"],["absolute","Absolute Luftfeuchte"]]){
+        bind(group,"p",()=>{
+          const metric=getSample()?.[key];
+          const value=Number.isFinite(metric?.value)?format(metric.value)+" "+metric.unit:"Nicht verfügbar";
+          const method={direct:"Gemessen",calculated:"Berechnet"}[metric?.method];
+          const sources=metric?.sources?.map(id=>this.devices.find(device=>device.entity_id===id)?.name??id).join(", ");
+          const age=Number.isFinite(metric?.age)
+            ?(metric.age<60?Math.floor(metric.age)+" Sek.":Math.floor(metric.age/60)+" Min.")
+            :"Alter unbekannt";
+          return [label+" · "+value,method,sources,age].filter(Boolean).join(" · ");
+        });
+      }
+      card.append(group);
+      return group;
+    };
+    if(this.config.outdoor)readings("Außen",()=>this.moisture?.outdoor);
+    for(const room of rooms){
+      const sample=()=>this.moisture?.rooms?.[room.id];
+      const group=readings(room.name,sample);
+      bind(group,"p",()=>{
+        const reported=sample()?.ventilation?.delta;
+        const indoor=sample()?.absolute?.value,outdoor=this.moisture?.outdoor?.absolute?.value;
+        const delta=Number.isFinite(reported)?reported:
+          (Number.isFinite(indoor)&&Number.isFinite(outdoor)?indoor-outdoor:null);
+        if(delta===null)return "Trocknungspotenzial · Nicht verfügbar";
+        const direction=delta>0?" · Außenluft ist trockener":delta<0?" · Außenluft ist feuchter":" · Gleiche absolute Feuchte";
+        return "Trocknungspotenzial · "+format(delta)+" g/m³"+direction;
+      });
+      if(room.ventilation?.enabled){
+        bind(group,"p",()=>{
+          const ventilation=sample()?.ventilation;
+          const action={open:"Öffnen empfohlen",airing:"Lüftung läuft",close:"Schließen empfohlen",none:"Keine Empfehlung"}[ventilation?.action];
+          return [action??"Keine Empfehlung",ventilation?.reason].filter(Boolean).join(" · ");
+        },"status");
+        bind(group,"p",()=>sample()?.ventilation?.warning??"","notice");
+      }
+    }
+    main.append(card);
   }
   async hold(room,kind,value,minutes,override){if(room.kind==="observation")return;if(this.dirty){this.error="Bitte zuerst Änderungen speichern.";this.render();return;}this.busy=true;this.render();try{this.config=await this.call("hold/set",{room_id:room.id,kind,...(kind==="auto"?{}:{temperature:value,minutes,override})});this.applyPreview(await this.call("preview"));this.error="";this.notice=kind==="auto"?this.live?"Automatik wieder aktiv.":"Automatik wieder aktiv (Testbetrieb).":this.live?"Wunschtemperatur gespeichert.":"Wunschtemperatur gespeichert – nur Testbetrieb, Heizkörper unverändert.";this.editor=null;}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
   render(){const root=this.shadowRoot;root.replaceChildren();const style=this.el("style");style.textContent=`
@@ -462,6 +586,7 @@ class HeatingManagerPanel extends HTMLElement {
     main.append(toggle);
     if(this.dirty||this.previewMissing)return;
     this.renderTopologyPreview(main);
+    this.renderMoisture(main);
     for(const a of this.alerts||[])main.append(this.el("p","Fenster seit mindestens 30 Minuten geöffnet: "+(this.devices.find(d=>d.entity_id===a.entity_id)?.name||a.entity_id),"notice"));
     if(!this.config.rooms.length)main.append(this.el("p","Noch keine Räume eingerichtet. Öffne den Bereich Räume."));
     this.roomCards=new Map();
@@ -558,7 +683,7 @@ class HeatingManagerPanel extends HTMLElement {
     for(const room of this.config.rooms)main.append(this.renderRoom(room));
     return;
   }
-  if(this.tab==="topology"){this.renderTopologySetup(main);return;}
+  if(this.tab==="topology"){this.renderOutdoorSetup(main);this.renderTopologySetup(main);return;}
   if(this.tab==="schedule"){this.renderSchedule(main);return;}
   if(this.tab==="rules"){main.append(this.el("p","Sobald eines der ausgewählten Fenster offen ist, pausieren die ausgewählten Räume. Erst wenn alle relevanten Fenster geschlossen sind, wird der aktuelle Zeitplan wieder freigegeben."));main.append(this.button("+ Fensterregel",()=>this.edit(()=>this.config.rules.push({id:this.id(),sources:[],targets:[]}))));const sources=[...this.ruleContacts()].map(id=>({id,name:this.devices.find(d=>d.entity_id===id)?.name||id}));for(const r of this.config.rules){const c=this.card("Fensterregel");c.append(this.checks("Überwachte Fenster (nicht ausgewählte werden ignoriert)",sources,r.sources,v=>r.sources=v),this.checks("Betroffene Räume",this.config.rooms.filter(x=>x.kind!=="observation"),r.targets,v=>r.targets=v),this.button("Regel entfernen",()=>this.edit(()=>this.config.rules=this.config.rules.filter(x=>x!==r))));main.append(c);}}
   }

@@ -36,10 +36,17 @@ def pseudonymize_export(data):
     def alias(group, key):
         return f"{groups[group].lower()}_{aliases[group][key]:02d}"
     for config in configs:
+        for source in config.get("outdoor", {}).values():
+            entity(source)
         for circuit in config.get("circuits", []):
             circuit["plant_id"] = alias("plants", circuit["plant_id"])
         for room in config.get("rooms", []):
             entity(room.get("humidity_sensor"))
+            entity(room.get("absolute_sensor"))
+            ventilation = room.get("ventilation", {})
+            ventilation.pop("target", None)
+            for person in ventilation.get("persons", []):
+                entity(person)
             if "floor_id" in room:
                 room["floor_id"] = alias("floors", room["floor_id"])
             if "circuit_ids" in room:

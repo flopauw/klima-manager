@@ -1,6 +1,6 @@
 # Klima Manager erweitern
 
-Planungsentwurf vom 24.12.2026 auf Basis von 1.0.2 (`016751b`). Die [Etappen](ROADMAP.md) sind Vorschläge. Freigegeben sind Etappe 1 und die rein lesende Anlagenansicht aus Etappe 2a. Die weiteren Etappen und Änderungen an laufenden Anlagen sind nicht freigegeben.
+Planungsentwurf vom 24.12.2026 auf Basis von 1.0.2 (`016751b`). Die [Etappen](ROADMAP.md) sind Vorschläge. Freigegeben sind Etappen 1, 2a und 2b. Die weiteren Etappen und Änderungen an laufenden Anlagen sind nicht freigegeben.
 
 ## Umfang und Leitplanken
 
@@ -46,9 +46,9 @@ Die folgenden konfigurierbaren Beispiele beschreiben drei eingesehene Regeln. Si
 | Öffnen | Gleiche Feuchte- und Fensterbedingungen, Innentemperatur über 2 °C | Alle 20 Minuten prüfen und zum Lüften auffordern. |
 | Schließen | Fenster offen und außen absolut feuchter als innen | Alle 5 Minuten prüfen und zum Schließen auffordern. |
 
-**Vorgeschlagene Anpassungen zur Abstimmung**
+### Umsetzung in Etappe 2b
 
-1. Differenz als innen minus außen berechnen. Bei genau 1,2 g/m³ noch keine Öffnung empfehlen. Die Referenz lässt genau 2 °C ungeregelt. Diesen Fall vorläufig dem kälteren Bereich zuordnen. Prüfen, ob die Innentemperatur und die zusätzliche Bedingung über 50 % außen gewollt sind.
+1. Die Außenprüfung läuft alle fünf Minuten unabhängig vom Versand. Für die Kälteerinnerung nach fünf Stunden gilt als Voreinstellung eine Außentemperatur bis einschließlich 2 °C. Öffnen setzt eine Differenz innen minus außen über der eingestellten Schwelle voraus (anfangs 1,2 g/m³). Den Zusatzfilter für die relative Außenfeuchte kann der Nutzer einstellen und abschalten.
 2. Öffnen, Lüften, Schließen und „keine Empfehlung“ je Raum unterscheiden. Getrennte Schwellen und eine Mindestdauer gegen häufiges Wechseln vorsehen. Bei Gleichstand keine neue Aufforderung. Ohne Kontakt nur das Trocknungspotenzial anzeigen.
 3. Prüfintervall und Nachrichtentakt trennen. Pro Zustandswechsel einmal melden, Wiederholung und Ruhezeit konfigurierbar machen. Vor jeder Erinnerung Kontakt, Freigabe, Daten, Anwesenheit und Uhrzeit neu prüfen. Nach Schließen oder Widerruf ausstehende Nachrichten verwerfen. Nach Neustart keine doppelten Meldungen.
 4. Ziele je Raum wählbar machen. Ohne Ziel nur im Dashboard empfehlen. Bestehende Automationen bleiben unangetastet. Vor parallelem Versand auf mögliche Doppelmeldungen hinweisen. Eine Empfehlung löst keine Fensterpause aus, dafür gilt der tatsächliche Kontakt.

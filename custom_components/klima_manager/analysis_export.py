@@ -84,6 +84,18 @@ async def build_export(hass,manager,days,include_presence,extras,pseudonymize=Fa
                     room["persons"]=[]
             result["journal"].append(item)
     result["limitations"].append("Journal is limited to 30 days and 20,000 entries; service completion is not physical device confirmation. Recent records may be lost on abrupt shutdown.")
+    # Delivery endpoints have no diagnostic value, even in a full export.
+    configs = [config] + [item["data"] for item in result["journal"]
+                          if item["kind"] in ("configuration_saved", "integration_setup")]
+    for snapshot in configs:
+        for room in snapshot["rooms"]:
+            ventilation = room.get("ventilation", {})
+            ventilation.pop("target", None)
+            if not include_presence:
+                ventilation.pop("persons", None)
+    if not include_presence:
+        for sample in result["current_decisions"].get("moisture", {}).get("rooms", {}).values():
+            sample.pop("ventilation", None)
     if pseudonymize:
         from .analysis_privacy import pseudonymize_export
         result=pseudonymize_export(result)

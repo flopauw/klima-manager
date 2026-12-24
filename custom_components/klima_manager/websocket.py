@@ -4,6 +4,7 @@ from homeassistant.components import websocket_api
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN
+from .air_runtime import air_preview, read_entities
 from .alerts import open_window_alerts
 from .actuation import plan_room
 from .discovery import is_contact, is_humidity, is_mode, is_temperature
@@ -45,6 +46,8 @@ async def save_config(hass, connection, msg):
             result = await manager.replace_configuration(msg["config"])
             if heating_settings(result) != previous:
                 manager.control.request_tick()
+        if hasattr(manager, "air"):
+            manager.air.request()
         if hasattr(manager,'publish_entities'):
             manager.publish_entities()
         connection.send_result(msg["id"], result)
@@ -71,7 +74,7 @@ async def get_devices(hass, connection, msg):
     registry = er.async_get(hass)
     for state in hass.states.async_all():
         domain = state.domain
-        if domain not in ("climate", "binary_sensor", "sensor", "person"):
+        if domain not in ("climate", "binary_sensor", "sensor", "person", "notify"):
             continue
         registered = registry.async_get(state.entity_id)
         if registered and registered.platform == DOMAIN:
@@ -82,6 +85,8 @@ async def get_devices(hass, connection, msg):
                 measurement = "temperature"
             elif is_humidity(state.attributes):
                 measurement = "humidity"
+            elif state.attributes.get("unit_of_measurement") in ("g/m³", "g/m3"):
+                measurement = "absolute"
             elif is_mode(state.attributes):
                 measurement = "mode"
             else:
@@ -126,24 +131,13 @@ async def get_history(hass, connection, msg):
     except ValueError as exc:
         connection.send_error(msg["id"], "not_loaded", str(exc))
 
-def sample_preview(hass, manager):
-    states, readings = {}, {}
+def sample_preview(hass, manager, *, include_air=True):
     now = dt_util.now()
     control = getattr(manager, "control", None)
     regulation = getattr(control, "regulation", None)
     advance = getattr(control, "in_control_tick", False)
     clock = hass.loop.time() if regulation else 0
-    for entity in manager.referenced_entities():
-        state = hass.states.get(entity)
-        if state is not None:
-            states[entity] = state.state
-            reported = getattr(state, "last_reported", None) or state.last_updated
-            readings[entity] = {"state": state.state, "last_changed": state.last_changed,
-                                "device_class": state.attributes.get("device_class"),
-                                "current_temperature": state.attributes.get("current_temperature"),
-                                "unit": state.attributes.get("unit_of_measurement") if state.domain == "sensor" else hass.config.units.temperature_unit,
-                                "options": state.attributes.get("options"), "reported_at": reported.isoformat(),
-                                "age": now.timestamp() - reported.timestamp()}
+    states, readings = read_entities(hass, manager.referenced_entities(), now)
     results = manager.evaluate(states, now, readings)
     config = manager.configuration()
     devices = {}
@@ -157,9 +151,14 @@ def sample_preview(hass, manager):
         results[room["id"]]["proposed_actuation"] = plan_room(
             room, results[room["id"]], devices, regulation=regulation, now=clock, advance=advance
         )
-    return {"preview_only": not getattr(getattr(manager,"control",None),"active",False), "rooms": results,
+    result = {"preview_only": not getattr(getattr(manager,"control",None),"active",False), "rooms": results,
             "topology": topology_preview(config, readings),
             "alerts": open_window_alerts(config, readings, now)}
+    if include_air:
+        air = getattr(manager, "air", None)
+        result["moisture"], _ = air_preview(config, states, readings, now,
+                                            air.previous if air else {}, air.warnings if air else {})
+    return result
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/control/status"})
 @websocket_api.require_admin
@@ -177,6 +176,8 @@ async def control_set(hass, connection, msg):
             await runtime.activate(msg["legacy"])
         else:
             await runtime.disable()
+        if hasattr(runtime.manager, "air"):
+            runtime.manager.air.request()
         connection.send_result(msg["id"],runtime.status())
     except Exception as exc:
         connection.send_error(msg["id"],"control_failed",str(exc))

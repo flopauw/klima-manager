@@ -1,6 +1,7 @@
 """Local configuration management and read-only state previews."""
 import asyncio
 from copy import deepcopy
+from .air_config import air_entities
 from .model import validate_config
 from .preview import preview
 from .history import PreviewHistory
@@ -9,7 +10,7 @@ from .topology import measurement_roles
 
 def heating_settings(config):
     """Exclude optional read-only fields when deciding whether to wake control."""
-    metadata = {"floor_id", "circuit_ids", "humidity_sensor", "kind", "name"}
+    metadata = {"floor_id", "circuit_ids", "humidity_sensor", "ventilation", "absolute_sensor", "kind", "name"}
     rooms = [{k: v for k, v in room.items() if k not in metadata}
              for room in config["rooms"] if room.get("kind") != "observation"]
     return rooms, config["rules"], config.get("vacation")
@@ -78,7 +79,7 @@ class HeatingManager:
         return ids
 
     def referenced_entities(self):
-        ids = set(measurement_roles(self._config))
+        ids = set(measurement_roles(self._config)) | air_entities(self._config)
         for room in self._config["rooms"]:
             for key in ("thermostats", "contacts", "persons"):
                 ids.update(room.get(key, []))

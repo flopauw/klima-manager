@@ -1,6 +1,7 @@
 """Strict local configuration validation, independent of HA."""
 import math
 import re
+from .air_config import validate_air
 from .topology import validate_topology
 
 def temperature(value):
@@ -29,11 +30,12 @@ def validate_slots(slots):
             occupied.update(keys)
 
 def validate_config(config):
-    if not isinstance(config, dict) or not {"rooms", "rules"} <= set(config) or set(config) - {"rooms", "rules", "vacation", "plants", "floors", "circuits"}:
+    if not isinstance(config, dict) or not {"rooms", "rules"} <= set(config) or set(config) - {"rooms", "rules", "vacation", "plants", "floors", "circuits", "outdoor"}:
         raise ValueError("Invalid configuration")
     if not isinstance(config["rooms"], list) or not isinstance(config["rules"], list):
         raise ValueError("Rooms and rules must be lists")
     validate_topology(config)
+    validate_air(config)
     heating = set()
     ids, thermostats, contacts = set(), set(), set()
     for room in config["rooms"]:

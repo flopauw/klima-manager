@@ -8,6 +8,7 @@ async def async_setup_entry(hass, entry):
     from homeassistant.helpers.storage import Store
     from .manager import HeatingManager
     from .runtime import Runtime
+    from .air_runtime import AirRuntime
     from .analysis_journal import AnalysisJournal
     from .room_entities import publish
     from .websocket import register_api, sample_preview
@@ -34,7 +35,11 @@ async def async_setup_entry(hass, entry):
     entry.runtime_data.journal=AnalysisJournal(Store(hass,1,f'{DOMAIN}.analysis.{entry.entry_id}'))
     await entry.runtime_data.journal.load()
     entry.runtime_data.journal.record('integration_setup',entry.runtime_data.configuration())
-    runtime = Runtime(hass, entry, entry.runtime_data, sample_preview)
+    runtime = Runtime(hass, entry, entry.runtime_data,
+                      lambda h, m: sample_preview(h, m, include_air=False))
+    air = AirRuntime(hass, entry, entry.runtime_data)
+    entry.runtime_data.air = air
+    await air.setup(entry)
     entry.runtime_data.control = runtime
     await runtime.setup()
     register_api(hass)
@@ -60,6 +65,7 @@ async def async_setup_entry(hass, entry):
     @callback
     def changed(event):
         entity=event.data.get("entity_id")
+        air.changed(entity)
         # Climate state feedback is handled by the periodic safety pass,
         # avoiding command feedback loops.
         if entity in runtime.legacy or (entity and not entity.startswith("climate.") and entity in runtime.manager.control_entities()):
@@ -85,6 +91,7 @@ async def async_unload_entry(hass, entry):
     from homeassistant.components import frontend
     if not await hass.config_entries.async_unload_platforms(entry,["climate","sensor","binary_sensor"]):
         return False
+    entry.runtime_data.air.closed = True
     await entry.runtime_data.control.close()
     await entry.runtime_data.journal.flush()
     frontend.async_remove_panel(hass, "klima-manager")

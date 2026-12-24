@@ -278,3 +278,93 @@ function testPlantSchema() {
   assert.equal(fault.textContent,"Störungssignal · Nicht verfügbar");
 }
 testPlantSchema();
+
+async function testMoistureAndVentilation() {
+  const panel = Object.create(Panel.prototype);
+  const root = node("root");
+  const room = {id:"r", name:"Bad", kind:"observation", contacts:["binary_sensor.window"]};
+  Object.assign(panel,{
+    el:node, shadowRoot:root, isConnected:true, tab:"topology", config:{rooms:[room],rules:[]},
+    results:{}, alerts:[], live:false,
+    devices:[
+      {domain:"sensor", entity_id:"sensor.outside", name:"Draußen", measurement:"temperature", available:true},
+      {domain:"sensor", entity_id:"sensor.absolute", name:"Absolut", measurement:"absolute", available:true},
+      {domain:"person", entity_id:"person.resident", name:"Person", available:true},
+      {domain:"notify", entity_id:"notify.resident", name:"Ziel", available:true},
+    ],
+  });
+  panel.render();
+  assert.equal(panel.config.outdoor,undefined);
+  const outdoor = find(root,"Außentemperaturfühler").children[0];
+  outdoor.value = "sensor.outside";
+  outdoor.onchange();
+  assert.deepEqual(panel.config.outdoor,{sensor:"sensor.outside"});
+  const updatedOutdoor = find(root,"Außentemperaturfühler").children[0];
+  updatedOutdoor.value = "";
+  updatedOutdoor.onchange();
+  assert.equal(panel.config.outdoor,undefined);
+  const restoredOutdoor = find(root,"Außentemperaturfühler").children[0];
+  restoredOutdoor.value = "sensor.outside";
+  restoredOutdoor.onchange();
+
+  panel.tab = "rooms";
+  panel.render();
+  const absolute = find(root,"Absolutfeuchtefühler").children[0];
+  assert.ok(find(absolute,"Absolut"));
+  absolute.value = "sensor.absolute";
+  absolute.onchange();
+  assert.equal(room.absolute_sensor,"sensor.absolute");
+  const setCheck = (label, checked) => {
+    const box = find(root,label).parent.children[1].children[0];
+    box.checked = checked;
+    box.onchange();
+  };
+  setCheck("Lüftungsempfehlungen",true);
+  setCheck("Anwesenheit",true);
+  setCheck("Relative Außenfeuchte als Bedingung",false);
+  setCheck("Lüftungsnachrichten",true);
+  const target = find(root,"Nachrichtenziel").children[0];
+  target.value = "notify.resident";
+  target.onchange();
+  assert.deepEqual(room.ventilation,{
+    enabled:true, persons:["person.resident"], outdoor_rh:null, notify:true, target:"notify.resident",
+  });
+  assert.ok(find(root,"Nachrichten werden nur bei aktiver Steuerung gesendet. Bestehende Lüftungsautomationen können dieselbe Meldung senden."));
+  assert.equal(find(root,"Wiederholung (Minuten, 0 = aus)").children[0].value,0);
+  const updatedTarget = find(root,"Nachrichtenziel").children[0];
+  updatedTarget.value = "";
+  updatedTarget.onchange();
+  assert.equal(room.ventilation.target,undefined);
+
+  const sample = (value,method) => ({value,unit:"g/m³",age:30,method,sources:["sensor.absolute"]});
+  const preview = {rooms:{},alerts:[],preview_only:true,moisture:{
+    outdoor:{absolute:sample(9.5,"calculated")},
+    rooms:{r:{absolute:sample(11,"direct"),ventilation:{action:"open",delta:1.5,reason:"Draußen ist es trockener."}}},
+  }};
+  panel.tab = "overview";
+  panel.dirty = false;
+  panel.applyPreview(preview);
+  panel.render();
+  const overview = root.children[1];
+  const moistureCard = find(root,"Raumklima und Lüftung").parent;
+  assert.ok(find(moistureCard,"Absolute Luftfeuchte · 9,5 g/m³ · Berechnet · Absolut · 30 Sek."));
+  assert.ok(find(moistureCard,"Trocknungspotenzial · 1,5 g/m³ · Außenluft ist trockener"));
+  assert.ok(find(moistureCard,"Öffnen empfohlen · Draußen ist es trockener."));
+  panel.call = async () => ({...preview,moisture:{
+    outdoor:{absolute:sample(11.5,"calculated")},
+    rooms:{r:{absolute:sample(11,"direct"),ventilation:{action:"close",delta:-.5,reason:"Draußen ist es feuchter.",warning:"Prüfe andere Automationen."}}},
+  }});
+  await panel.refreshLive();
+  assert.equal(root.children[1],overview);
+  assert.equal(find(root,"Raumklima und Lüftung").parent,moistureCard);
+  assert.ok(find(moistureCard,"Schließen empfohlen · Draußen ist es feuchter."));
+  assert.ok(find(moistureCard,"Prüfe andere Automationen."));
+  panel.call = async () => ({...preview,moisture:{rooms:{r:{
+    absolute:sample(11,"direct"),ventilation:{action:"none",delta:null,reason:"Außenmessung fehlt."},
+  }}}});
+  await panel.refreshLive();
+  assert.ok(find(moistureCard,"Absolute Luftfeuchte · 11 g/m³ · Gemessen · Absolut · 30 Sek."));
+  assert.ok(find(moistureCard,"Trocknungspotenzial · Nicht verfügbar"));
+  assert.ok(find(moistureCard,"Keine Empfehlung · Außenmessung fehlt."));
+}
+testMoistureAndVentilation().catch(error => { console.error(error); process.exitCode = 1; });

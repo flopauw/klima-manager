@@ -47,6 +47,25 @@ Bei ungespeicherten Änderungen bleibt die Vorschau ausgeblendet. Wenn das Speic
 
 Beende vor einem Wechsel des Raumtyps die Steuerung und prüfe betroffene Fensterregeln. Sichere die Konfiguration. Beim Wechsel zum Beobachtungsraum entfallen Heizzeiten, Heizvorgaben und Heizentitäten. Individuelle Einstellungen entfernter Entitäten können verloren gehen. Bestehende Räume bleiben ohne Umstellung Heizräume.
 
+## Raumklima und Lüftung im Entwicklungsstand
+
+1. Wähle unter **Zuordnungen → Außenklima** die Außentemperatur und je nach Ausstattung relative und absolute Luftfeuchte. Unter **Räume** ordnest du die entsprechenden Innenfühler zu. Ohne Außenwerte bleibt die Raumansicht nutzbar.
+2. Öffne **Übersicht → Raumklima und Lüftung**. Ein gültiger Absolutwert in g/m³ hat Vorrang. Andernfalls berechnet der Manager ihn aus Temperatur und relativer Feuchte desselben Messorts. Meldungen dürfen höchstens 30 Minuten alt sein und für die Berechnung höchstens fünf Minuten auseinanderliegen. Ohne eigenen Raumfühler kann die Thermostatmessung dienen. Bei 20 °C und 50 % ergeben sich etwa 8,6 g/m³.
+3. Aktiviere bei Bedarf unter **Räume → Lüftung** die Empfehlungen. Wähle Fensterkontakte und Personen. Mindestens eine ausgewählte Person muss zu Hause sein. Gleiche Anfangs- und Endzeiten erlauben den ganzen Tag. Ohne verlässlichen Kontakt wird nur das Trocknungspotenzial ausgewiesen.
+4. Passe Grenzen und Mindestdauer je Raum an. Bei geschlossenen Fenstern gilt anfangs eine Öffnungsschwelle von mehr als 1,2 g/m³ (innen minus außen). Den zusätzlichen Filter für die relative Außenfeuchte kannst du abschalten oder die Schwelle ändern (anfangs über 50 %). Ist ein Fenster offen und außen mehr absolute Feuchte als innen vorhanden, empfiehlt der Manager das Schließen, sobald die eingestellte Schließschwelle überschritten ist. Bei Gleichstand gibt es keinen neuen Hinweis. Die Mindestdauer bezieht sich auf den unveränderten Fensterzustand.
+
+### Nachrichten je Raum
+
+Die Hintergrundprüfung läuft alle fünf Minuten, auch ohne Benachrichtigungen. Das offene Panel zeigt aktuelle Messwerte unabhängig davon. Kontakt- und Anwesenheitswechsel lösen zusätzliche Prüfungen aus.
+
+Für Nachrichten aktiviere **Lüftungsnachrichten** und wähle eine HA-Entität der Domäne `notify`. Ohne Ziel oder im Testbetrieb bleibt es bei der Anzeige. Die aktive Steuerung kann auch Heizkörper bedienen. Prüfe deshalb vor der Übernahme die Heizkonfiguration und bereits laufende Automationen auf mögliche Doppelmeldungen.
+
+- Standardmäßig erfolgt ein Versandversuch je Wechsel zu „Öffnen“ oder „Schließen“. Wiederholungen sind optional. Eine Wiederholung erfolgt bei der ersten Prüfung nach Ablauf des Intervalls.
+- Bei offenem Fenster und höchstens 2 °C außen startet die Kältefrist. Nach fünf Stunden (300 Minuten, einstellbar, 0 deaktiviert die Erinnerung) erinnert der Manager bei weiterhin gültigen Bedingungen ans Schließen. Vor dem Versand kontrolliert er Kontakt, Messwerte, Zeitfenster, Anwesenheit und Freigabe erneut. Das Schließen beendet die Frist.
+- Um Doppelsendungen nach Neustarts zu vermeiden, speichert der Manager den Versandversuch vor dem Dienstaufruf. Ein Ausfall in diesem Moment kann eine Nachricht kosten. Bei Versandfehlern zeigt das Panel eine Warnung. Die Heizung läuft unabhängig weiter.
+
+Der Manager öffnet keine Fenster. Eine Empfehlung löst keine Heizpause aus. Benachrichtigungsziele fehlen in Analyseexporten. Ein vollständiger Konfigurationsexport enthält sie und sollte vertraulich behandelt werden.
+
 ## Den ersten Raum einrichten
 
 Für den eigenständigen Betrieb brauchst du weder eine bestehende Automation noch einen externen Zeitplan.

@@ -1,5 +1,7 @@
 # Unveröffentlicht
 
+- Raumklima mit direkter oder berechneter absoluter Feuchte, Trocknungspotenzial und optionalen Lüftungshinweisen. Außenprüfung alle fünf Minuten, einstellbarer Außenfeuchtefilter und separate Benachrichtigungen mit Kälteerinnerung. Empfehlungen und Versand sind anfangs ausgeschaltet.
+
 - Neues Live-Schema im Admin-Panel für Ölheizungen und Wärmepumpen mit optionalen Zustandsmeldungen, Speicher und Temperaturen je Heizkreis. Die Lesefreigabe einer Anlage umfasst ihre Heizkreise. Es werden keine Anlagenbefehle gesendet.
 
 - Das Panel übernimmt Eingaben direkt und sperrt die Bearbeitung während des Speicherns. Die Übersicht zeigt Messwerte erst wieder mit der passenden gespeicherten Konfiguration.
