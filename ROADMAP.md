@@ -1,6 +1,6 @@
 # Vorgeschlagene Etappen für den Klima Manager
 
-Der [Planungsentwurf](PROJECT.md) beschreibt Ziele, Anwendungsfälle und Abnahmekriterien. Die Reihenfolge folgt den Abhängigkeiten. Termine und Versionsnummern sind offen. Freigegeben ist ausschließlich Etappe 1 ohne neue Gerätebefehle. Den Entwicklungsstand beschreibt [STATUS.md](STATUS.md).
+Der [Planungsentwurf](PROJECT.md) beschreibt Ziele, Anwendungsfälle und Abnahmekriterien. Die Reihenfolge folgt den Abhängigkeiten. Termine und Versionsnummern sind offen. Freigegeben sind Etappen 1 und 2a ohne neue Gerätebefehle. Den Entwicklungsstand beschreibt [STATUS.md](STATUS.md).
 
 | Etappe | Ergebnis | Voraussetzung und Nachweis |
 |---|---|---|

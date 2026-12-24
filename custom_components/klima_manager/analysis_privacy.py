@@ -1,6 +1,7 @@
 """Replace known room and entity identifiers consistently, not anonymization."""
 import re
 from copy import deepcopy
+from .topology import CIRCUIT_SOURCES, PLANT_SOURCES
 
 def pseudonymize_export(data):
     data=deepcopy(data)
@@ -18,7 +19,9 @@ def pseudonymize_export(data):
     # Remap each namespace separately. A floor ID can also be a room ID
     # or a schema key, so do not substitute it throughout the entire export.
     groups = {"floors": "Etage", "plants": "Anlage", "circuits": "Heizkreis"}
+    source_fields = {"plants": PLANT_SOURCES, "circuits": CIRCUIT_SOURCES}
     aliases = {group: {} for group in groups}
+    mode_entities = set()
     for config in configs:
         for group, label in groups.items():
             ids = aliases[group]
@@ -26,7 +29,10 @@ def pseudonymize_export(data):
                 index = ids.setdefault(item["id"], len(ids) + 1)
                 item["id"] = f"{label.lower()}_{index:02d}"
                 item["name"] = f"{label} {index:02d}"
-                entity(item.get("flow_sensor"))
+                for field in source_fields.get(group, ()):
+                    entity(item.get(field))
+                if group == "plants" and "mode_sensor" in item:
+                    mode_entities.add(item["mode_sensor"])
     def alias(group, key):
         return f"{groups[group].lower()}_{aliases[group][key]:02d}"
     for config in configs:
@@ -64,6 +70,22 @@ def pseudonymize_export(data):
     for config in configs:
         for room in config.get("rooms",[]):
             room["name"]="Raum "+room_ids[room["id"]].split("_")[-1]
+    modes = {}
+
+    def mode(value):
+        if not isinstance(value, str) or value in ("unknown", "unavailable"):
+            return value
+        return modes.setdefault(value, f"Modus {len(modes) + 1:02d}")
+
+    for key, sample in topology.get("sources", {}).items():
+        if key in mode_entities:
+            sample["value"] = mode(sample["value"])
+    for key in sorted(mode_entities):
+        source = data["sources"].get(key, {})
+        if source.get("current"):
+            source["current"]["state"] = mode(source["current"]["state"])
+        for record in source.get("history", []):
+            record["state"] = mode(record["state"])
     result=transform(data)
-    result["limitations"].append("Known room names and entity IDs are pseudonymized, not anonymized. Times, schedules and free-text diagnostics may still reveal private information.")
+    result["limitations"].append("Known room names, entity IDs and configured plant mode values are pseudonymized, not anonymized. Times, schedules and free-text diagnostics may still reveal private information.")
     return result

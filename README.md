@@ -27,7 +27,21 @@ Die Karten `custom:klima-manager-room-card` und `custom:klima-manager-overview-c
 1. Öffne **Zuordnungen**. Lege bei Bedarf Etagen, Anlagen (Ölheizung oder Wärmepumpe) und deren Heizkreise an. Für die Vorlauftemperatur wählst du einen eigenen Temperaturfühler und aktivierst die Lesefreigabe. Sie ist anfangs ausgeschaltet.
 2. Unter **Räume** kannst du pro Raum eine Etage, mehrere Heizkreise und einen Sensor für relative Luftfeuchte auswählen. Heizkreise dürfen mehrere Etagen versorgen. In der Etagenliste erscheint jeder Raum einmal.
 3. Wähle **+ Beobachtungsraum hinzufügen**, wenn du nur messen möchtest. Ein solcher Raum hat keinen Sollwert und keine Heizzeiten. Nur mit Temperaturfühler erhält er einen Isttemperatursensor. Kontakte, die ausschließlich zu Beobachtungsräumen gehören, können keine Heizpause auslösen.
-4. Speichere und kontrolliere unter **Übersicht** die Zuordnungen und Messwerte. Fehlende, unpassende oder über 30 Minuten alte Feuchte- und Vorlaufwerte erscheinen als Strich. Anlagen erhalten keine Befehle.
+4. Speichere und kontrolliere unter **Übersicht** die Zuordnungen und Messwerte. Fehlende und ungültige Quellen erscheinen als „Nicht verfügbar“, über 30 Minuten alte Meldungen als „Veraltet“. Anlagen erhalten keine Befehle.
+
+### Anlagenschema einrichten
+
+Wähle unter **Zuordnungen** nur die Quellen, die deine Integration tatsächlich liefert. Alle Felder sind optional.
+
+| Quelle | Zuordnung in Home Assistant |
+|---|---|
+| Vorlauf und Rücklauf | Temperaturfühler je Anlage und separat je Heizkreis in °C oder °F |
+| Speicher | Temperaturfühler an der Anlage, bei Anlagen ohne Speicher leer lassen |
+| Brenner aktiv | Binärsensor der Ölheizung, bei dem `on` einen laufenden Brenner bestätigt |
+| Betriebsart | Sensor der Wärmepumpe mit Geräteklasse `enum` |
+| Störung aktiv | Binärsensor, bei dem `on` eine Störung meldet |
+
+Pseudonymisierte Analyseexporte ersetzen frei benannte Betriebsarten auch im Verlauf durch Bezeichnungen wie „Modus 01“. Die Lesefreigabe gilt für die Anlage und ihre Heizkreise. Eine Zuordnung beschreibt die Verbindung zwischen Anlage, Heizkreis und Räumen. Sie belegt keinen aktuellen Wärmefluss. Ein Klick auf eine Messung öffnet die Entitätsdetails in Home Assistant. Die Zeitangabe zeigt die letzte Meldung in der Zeitzone des Browsers. Bei selten meldenden Sensoren kann auch ein unveränderter Zustand als veraltet erscheinen.
 
 Bei ungespeicherten Änderungen bleibt die Vorschau ausgeblendet. Wenn das Speichern gelingt, aber der Abruf der Vorschau fehlschlägt, versucht die Übersicht den Abruf automatisch erneut. Während du ein Feld bearbeitest, kannst du eine inzwischen eingetroffene Geräteliste über **Aktualisierte Geräteliste anzeigen** übernehmen.
 

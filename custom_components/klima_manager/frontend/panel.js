@@ -53,15 +53,30 @@ class HeatingManagerPanel extends HTMLElement {
       const preview=await this.call("preview");
       if(this.config!==config||!this.isConnected||this.tab!=="overview"||this.busy||this.dirty||this.editor)return;
       const changed=this.previewMissing||this.controlError!==preview.control_error ||
-        JSON.stringify(this.results)!==JSON.stringify(preview.rooms) ||
         JSON.stringify(this.alerts)!==JSON.stringify(preview.alerts||[]) ||
-        JSON.stringify(this.topology)!==JSON.stringify(preview.topology) ||
+        JSON.stringify(this.topology?.floors)!==JSON.stringify(preview.topology?.floors) ||
+        JSON.stringify(this.topology?.circuits)!==JSON.stringify(preview.topology?.circuits) ||
         this.live!==(preview.preview_only===false);
+      const previous=this.results;
       this.applyPreview(preview);
       this.lastRefresh=new Date();
       if(changed||this.liveError){
         this.liveError=false;
         this.render();
+      }
+      else{
+        for(const update of this.readingUpdates??[])update();
+        for(const [room,card] of this.roomCards??[]){
+          if(JSON.stringify(previous[room.id])===JSON.stringify(this.results[room.id]))continue;
+          const next=this.overviewRoom(room);
+          const details=next.querySelector("details");
+          if(details)details.open=!!card.querySelector("details")?.open;
+          const controls="button,summary";
+          const focused=[...card.querySelectorAll(controls)].indexOf(this.shadowRoot.activeElement);
+          card.replaceWith(next);
+          this.roomCards.set(room,next);
+          if(focused>=0)next.querySelectorAll(controls)[focused]?.focus({preventScroll:true});
+        }
       }
       const stamp=this.shadowRoot.querySelector(".live-stamp");
       if(stamp)stamp.textContent="Live · "+this.lastRefresh.toLocaleTimeString("de-DE");
@@ -144,7 +159,7 @@ class HeatingManagerPanel extends HTMLElement {
     return field;
   }
   checks(label,options,selected,onchange){const group=this.el("fieldset");group.append(this.el("legend",label));for(const o of options){const l=this.el("label",undefined,"check");const i=this.el("input");i.type="checkbox";i.checked=selected.includes(o.id);i.onchange=()=>this.edit(()=>onchange(i.checked?[...selected,o.id]:selected.filter(x=>x!==o.id)));l.append(i,this.el("span",o.name));group.append(l);}return group;}
-  choices(domain,selected=[],measurement){const a=this.devices.filter(d=>d.domain===domain&&(!measurement||(d.measurement??"temperature")===measurement)).map(d=>({id:d.entity_id,name:d.name+(d.available?"":" (nicht erreichbar)")}));for(const id of selected)if(!a.some(x=>x.id===id))a.push({id,name:id+" (nicht gefunden)"});return a;}
+  choices(domain,selected=[],measurement){const a=this.devices.filter(d=>d.domain===domain&&!(domain==="binary_sensor"&&!measurement&&d.measurement==="status")&&(!measurement||(d.measurement??"temperature")===measurement)).map(d=>({id:d.entity_id,name:d.name+(d.available?"":" (nicht erreichbar)")}));for(const id of selected)if(!a.some(x=>x.id===id))a.push({id,name:id+" (nicht gefunden)"});return a;}
   card(title){const c=this.el("section");c.append(this.el("h2",title));return c;}
   id(prefix="r"){
     const bytes=crypto.getRandomValues(new Uint8Array(16));
@@ -157,7 +172,7 @@ class HeatingManagerPanel extends HTMLElement {
   }
   sensorField(label,record,key,measurement,emptyLabel="Keine Quelle"){
     const value=record[key]||"";
-    const options=this.choices("sensor",value?[value]:[],measurement);
+    const options=this.choices(measurement==="status"?"binary_sensor":"sensor",value?[value]:[],measurement);
     return this.selectField(label,[{id:"",name:emptyLabel},...options],value,
       selected=>this.edit(()=>this.setOptionalField(record,key,selected)));
   }
@@ -285,10 +300,20 @@ class HeatingManagerPanel extends HTMLElement {
         if(key==="plants"){
           fields.append(
             this.selectField("Anlagentyp",[{id:"oil",name:"Ölheizung"},{id:"heat_pump",name:"Wärmepumpe"}],
-              row.kind,kind=>this.edit(()=>row.kind=kind)),
-            this.checks("Lesefreigabe",[{id:"read",name:"Anlagensensor in der Vorschau lesen"}],
+              row.kind,kind=>{
+                const remove=kind==="oil"?"mode_sensor":"burner_sensor";
+                if(row[remove]&&!confirm("Beim Wechsel wird die typspezifische Statusquelle entfernt. Fortfahren?")){
+                  this.render();
+                  return;
+                }
+                this.edit(()=>{delete row[remove];row.kind=kind;});
+              }),
+            this.checks("Lesefreigabe",[{id:"read",name:"Anlage und Heizkreise in der Vorschau lesen"}],
               row.read_enabled?["read"]:[],values=>row.read_enabled=values.length>0),
-            this.sensorField("Vorlauffühler",row,"flow_sensor","temperature"),
+            row.kind==="oil"?this.sensorField("Brenner aktiv",row,"burner_sensor","status"):
+              this.sensorField("Betriebsart",row,"mode_sensor","mode"),
+            this.sensorField("Störung aktiv",row,"fault_sensor","status"),
+            this.sensorField("Speicherfühler",row,"storage_sensor","temperature"),
           );
         }
         if(key==="circuits"){
@@ -296,6 +321,10 @@ class HeatingManagerPanel extends HTMLElement {
           plantSelectors.push(plant.firstElementChild);
           fields.append(plant);
         }
+        if(key!=="floors")fields.append(
+          this.sensorField("Vorlauffühler",row,"flow_sensor","temperature"),
+          this.sensorField("Rücklauffühler",row,"return_sensor","temperature"),
+        );
         fields.append(this.button("Entfernen",()=>{
           if(isUsed(row.id)){
             this.error=blocked;
@@ -320,8 +349,64 @@ class HeatingManagerPanel extends HTMLElement {
       main.append(card);
     }
   }
+  // Bind each reading once so fresh plant data preserves focus and scroll position.
+  bindReading(parent,id,field,label){
+    if(!id)return;
+    const button=this.button("",()=>this.dispatchEvent(new CustomEvent("hass-more-info",{
+      bubbles:true,composed:true,detail:{entityId:id},
+    })));
+    button.className="reading";
+    const update=()=>{
+      const sample=this.topology?.sources?.[id];
+      const value=sample?.value;
+      let text="Nicht verfügbar";
+      if(sample?.status==="stale")text="Veraltet";
+      else if(value!=null){
+        if(field==="fault_sensor")text=value==="on"?"Störung":"Keine Störung";
+        else if(field==="burner_sensor")text=value==="on"?"Ein":"Aus";
+        else text=typeof value==="number"?value.toLocaleString("de-DE")+" "+sample.unit:value;
+      }
+      const time=Date.parse(sample?.reported_at);
+      const stamp=Number.isFinite(time)?" · "+new Date(time).toLocaleString("de-DE"):"";
+      const line=label+" · "+text+stamp;
+      if(button.textContent!==line)button.textContent=line;
+      button.className="reading"+(field==="fault_sensor"&&value==="on"?" fault":"");
+    };
+    this.readingUpdates.push(update);
+    update();
+    parent.append(button);
+  }
+  renderPlants(main){
+    for(const plant of this.config.plants??[]){
+      const card=this.card(plant.name);
+      const kind=plant.kind==="oil"?"Ölkessel":"Wärmepumpe";
+      card.append(this.el("small",kind+" · "+(plant.read_enabled?"Nur lesen":"Lesen deaktiviert")));
+      const branch=(item,fields)=>{
+        const box=this.el("div",undefined,"plant-branch");
+        if(item!==plant)box.append(this.el("strong",item.name));
+        if(plant.read_enabled){
+          for(const [key,label] of fields)this.bindReading(box,item[key],key,label);
+          if(item===plant&&!fields.some(([key])=>item[key]))box.append(this.el("small","Keine Anlagenquelle eingerichtet"));
+        }
+        card.append(box);
+        return box;
+      };
+      const pipes=[["flow_sensor","Vorlauf"],["return_sensor","Rücklauf"]];
+      branch(plant,[["burner_sensor","Brenner"],["mode_sensor","Betriebsart"],["fault_sensor","Störungssignal"],
+        ...pipes,["storage_sensor","Speicher"]]);
+      const circuits=(this.config.circuits??[]).filter(c=>c.plant_id===plant.id);
+      if(!circuits.length)card.append(this.el("p","Keine Heizkreise zugeordnet"));
+      for(const circuit of circuits){
+        const rooms=this.config.rooms.filter(r=>r.circuit_ids?.includes(circuit.id));
+        branch(circuit,pipes).append(this.el("small",rooms.map(r=>r.name).join(", ")||"Keine Räume"));
+      }
+      main.append(card);
+    }
+  }
   renderTopologyPreview(main){
-    const {floors={},circuits={},sources={}}=this.topology??{};
+    this.readingUpdates=[];
+    this.renderPlants(main);
+    const {floors={},circuits={}}=this.topology??{};
     const groups=[["Etagen",floors,this.config.floors],["Heizkreise",circuits,this.config.circuits]];
     const card=this.card("Zuordnungen und Quellen");
     for(const [label,memberships,items] of groups){
@@ -337,21 +422,18 @@ class HeatingManagerPanel extends HTMLElement {
       }
       card.append(this.el("h3",label),list);
     }
-    const readings=Object.entries(sources);
-    if(readings.length){
-      const list=this.el("ul");
-      for(const [id,{value,unit}] of readings){
-        const name=this.devices.find(device=>device.entity_id===id)?.name??id;
-        const reading=Number.isFinite(value)?value.toLocaleString("de-DE")+(unit?" "+unit:""):"–";
-        list.append(this.el("li",name+" · "+reading));
-      }
-      card.append(this.el("h3","Messwerte"),list);
+    for(const room of this.config.rooms){
+      if(room.humidity_sensor)this.bindReading(card,room.humidity_sensor,"humidity_sensor",room.name+" · Luftfeuchte");
     }
     if(card.children.length>1)main.append(card);
   }
   async hold(room,kind,value,minutes,override){if(room.kind==="observation")return;if(this.dirty){this.error="Bitte zuerst Änderungen speichern.";this.render();return;}this.busy=true;this.render();try{this.config=await this.call("hold/set",{room_id:room.id,kind,...(kind==="auto"?{}:{temperature:value,minutes,override})});this.applyPreview(await this.call("preview"));this.error="";this.notice=kind==="auto"?this.live?"Automatik wieder aktiv.":"Automatik wieder aktiv (Testbetrieb).":this.live?"Wunschtemperatur gespeichert.":"Wunschtemperatur gespeichert – nur Testbetrieb, Heizkörper unverändert.";this.editor=null;}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
   render(){const root=this.shadowRoot;root.replaceChildren();const style=this.el("style");style.textContent=`
     :host{display:block;color:var(--primary-text-color);font-family:inherit;background:var(--primary-background-color);min-height:100%}main{max-width:760px;margin:auto;padding:16px 16px 80px}h1{font-size:26px;margin:12px 0}h2{font-size:19px;margin:0 0 14px}nav,.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}button,input,select{font:inherit;color:inherit}button{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:12px 16px;min-height:44px;cursor:pointer}button.active{background:var(--primary-color);color:var(--text-primary-color,#fff)}button:disabled{opacity:.5}section{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;padding:16px;margin:12px 0}label{display:flex;flex-direction:column;gap:6px;margin:10px 0}input,select{box-sizing:border-box;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;min-height:44px;width:100%}fieldset{border:1px solid var(--divider-color);border-radius:10px;margin:12px 0;padding:10px}label.check{flex-direction:row;align-items:center;min-height:40px;margin:2px 0}input[type=checkbox]{width:22px;min-height:22px;flex-shrink:0}small{color:var(--secondary-text-color)}.notice{padding:12px;border-left:4px solid var(--warning-color,#e4a11b);background:var(--secondary-background-color)}.temp{font-size:32px;font-weight:600}.slot{border-top:1px solid var(--divider-color);margin:12px 0;padding-top:8px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+    .plant-branch{display:grid;gap:6px;border-inline-start:3px solid var(--primary-color);padding:4px 12px;margin:12px 0}
+    .plant-branch+.plant-branch{margin-inline-start:20px;border-color:var(--divider-color)}
+    .reading{text-align:left;font-variant-numeric:tabular-nums;font-size:14px}
+    .reading.fault{color:var(--error-color,#b3261e);font-weight:bold}
     *{box-sizing:border-box}main{overflow-wrap:anywhere}nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}nav button{padding:10px 4px;font-size:14px}.readings{display:grid;grid-template-columns:1fr 1fr;gap:12px}.temp{font-size:clamp(23px,6vw,32px);white-space:nowrap}.room-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.room-actions button{padding:10px 5px}.editor{border-top:1px solid var(--divider-color);padding-top:12px;margin-top:12px}.stepper{display:flex;align-items:center;justify-content:space-between;gap:8px}.stepper button{font-size:28px;min-width:54px}.stepper strong{font-size:30px;font-variant-numeric:tabular-nums}.success{padding:12px;border-left:4px solid var(--success-color,#399568);background:var(--secondary-background-color)}.status{font-weight:600;margin:8px 0}details{margin-top:12px;color:var(--secondary-text-color)}[hidden]{display:none!important}@media(max-width:420px){main{padding:10px 10px 80px}section{padding:12px}nav button{font-size:12px}input,select{font-size:16px}}
     .timeline-row{display:grid;grid-template-columns:42px minmax(0,1fr);gap:6px;align-items:center;margin:5px 0}.timeline-row>button{padding:4px;min-height:44px}.timeline-track{height:44px;position:relative;background:var(--secondary-background-color);border-radius:8px;overflow:hidden}.timeline-block{position:absolute;top:0;height:100%;min-height:0;border:1px solid var(--card-background-color);border-radius:4px;padding:0;color:white;font-size:12px;overflow:hidden;white-space:nowrap}.timeline-axis{display:flex;justify-content:space-between;margin-left:48px;font-size:11px;color:var(--secondary-text-color)}.timeline-legend{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;margin-top:12px}.timeline-legend span{padding-left:4px}.phase{display:block;width:100%;text-align:left;margin:6px 0}.day-chips{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.day-chips button{padding:4px;font-size:12px}.positive{background:#24794b;color:white;border-color:#24794b}.danger{color:var(--error-color,#c94b4b)}.danger-text{color:var(--error-color,#c94b4b)}.ok-text{color:var(--success-color,#399568)}input[type=range]{accent-color:var(--primary-color);padding:0}
   `;root.append(style);const main=this.el("main");main.inert=this.busy;root.append(main);main.append(this.el("h1","Klima Manager"),this.el("small","Version "+new URL(import.meta.url).pathname.split("/").at(-2).slice(1)),this.el("p",this.live?"Aktive Heizungssteuerung":"Testbetrieb – keine Heizkörper werden gesteuert.","notice"));
@@ -382,14 +464,23 @@ class HeatingManagerPanel extends HTMLElement {
     this.renderTopologyPreview(main);
     for(const a of this.alerts||[])main.append(this.el("p","Fenster seit mindestens 30 Minuten geöffnet: "+(this.devices.find(d=>d.entity_id===a.entity_id)?.name||a.entity_id),"notice"));
     if(!this.config.rooms.length)main.append(this.el("p","Noch keine Räume eingerichtet. Öffne den Bereich Räume."));
-    for(const r of this.config.rooms){
+    this.roomCards=new Map();
+    for(const room of this.config.rooms){
+      const card=this.overviewRoom(room);
+      this.roomCards.set(room,card);
+      main.append(card);
+    }
+    return;
+  }
+  this.renderSettings(main);
+  }
+  overviewRoom(r){
       const c=this.card(r.name),p=this.results[r.id],fmt=v=>Number.isFinite(v)?v.toLocaleString("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1})+" °C":"–";
       if(r.kind==="observation"||p?.mode==="observation"){
         c.append(this.el("p","Beobachtungsraum","status"),this.el("small","Isttemperatur"),this.el("div",fmt(p?.actual_temperature),"temp"));
         if(p?.warnings?.includes("external_sensor_stale"))c.append(this.el("p","Messwert des Raumfühlers ist veraltet.","notice"));
         else if(p?.warnings?.includes("external_sensor_unavailable"))c.append(this.el("p","Kein gültiger Messwert vom Raumfühler.","notice"));
-        main.append(c);
-        continue;
+        return c;
       }
       const grid=this.el("div",undefined,"readings");
       for(const [label,value] of [["Isttemperatur",fmt(p?.actual_temperature)],[this.live?"Raumsoll":"Raumsoll (Test)",p?.mode==="off"?"Aus":fmt(p?.temperature)]]){const cell=this.el("div");cell.append(this.el("small",label),this.el("div",value,"temp"));grid.append(cell);}c.append(grid);
@@ -435,9 +526,10 @@ class HeatingManagerPanel extends HTMLElement {
           frost_protection:"Frostschutz aktiv."
         };
         details.append(this.el("p",(name?name+": ":"")+(messages[code]||code),"notice"));
-      }c.append(details);}main.append(c);
-    }return;
+      }c.append(details);}
+      return c;
   }
+  renderSettings(main){
   if(this.tab==="analysis"){
     const c=this.card("Analysedaten exportieren");
     c.append(this.el("p","Exportiert die gespeicherte Konfiguration und Recorder-Verläufe als ZIP-Paket für Menschen oder KI. Es werden keine Daten automatisch übertragen."));

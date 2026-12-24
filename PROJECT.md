@@ -1,6 +1,6 @@
 # Klima Manager erweitern
 
-Planungsentwurf vom 24.12.2026 auf Basis von 1.0.2 (`016751b`). Die [Etappen](ROADMAP.md) sind Vorschläge. Freigegeben ist Etappe 1 mit Konfiguration und Vorschau. Die weiteren Etappen und Änderungen an laufenden Anlagen sind nicht freigegeben.
+Planungsentwurf vom 24.12.2026 auf Basis von 1.0.2 (`016751b`). Die [Etappen](ROADMAP.md) sind Vorschläge. Freigegeben sind Etappe 1 und die rein lesende Anlagenansicht aus Etappe 2a. Die weiteren Etappen und Änderungen an laufenden Anlagen sind nicht freigegeben.
 
 ## Umfang und Leitplanken
 

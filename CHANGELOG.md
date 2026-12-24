@@ -1,5 +1,7 @@
 # Unveröffentlicht
 
+- Neues Live-Schema im Admin-Panel für Ölheizungen und Wärmepumpen mit optionalen Zustandsmeldungen, Speicher und Temperaturen je Heizkreis. Die Lesefreigabe einer Anlage umfasst ihre Heizkreise. Es werden keine Anlagenbefehle gesendet.
+
 - Das Panel übernimmt Eingaben direkt und sperrt die Bearbeitung während des Speicherns. Die Übersicht zeigt Messwerte erst wieder mit der passenden gespeicherten Konfiguration.
 - Die Heizkreisauswahl nennt die zugehörige Anlage. Beobachtungsräume melden fehlende oder veraltete Messwerte eines konfigurierten Raumfühlers.
 

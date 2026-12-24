@@ -121,8 +121,8 @@ class TopologyPreviewTests(unittest.TestCase):
         self.assertEqual(result["floors"], {"ground": ["living"], "upper": ["storage"]})
         self.assertEqual(result["circuits"], {"radiators": ["living"], "underfloor": ["living"]})
         self.assertEqual(result["sources"], {
-            "sensor.flow": {"value": 42.5, "unit": "°C"},
-            "sensor.storage_humidity": {"value": 55.0, "unit": "%"},
+            "sensor.flow": {"value": 42.5, "unit": "°C", "reported_at": None, "status": "ok"},
+            "sensor.storage_humidity": {"value": 55.0, "unit": "%", "reported_at": None, "status": "ok"},
         })
 
     def test_incomplete_or_incompatible_sources_have_no_value(self):

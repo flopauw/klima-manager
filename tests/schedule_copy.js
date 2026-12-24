@@ -83,11 +83,16 @@ function node(tag, text) {
     },
     replaceChildren() { children.length = 0; },
     querySelector() { return null; },
+    querySelectorAll() { return []; },
+    replaceWith(next) {
+      next.parent = this.parent;
+      this.parent.children[this.parent.children.indexOf(this)] = next;
+    },
     setAttribute() {},
   };
 }
 function find(node, text) {
-  if (node.text === text) return node;
+  if (node.text === text || node.textContent === text) return node;
   for (const child of node.children) {
     const match = find(child, text);
     if (match) return match;
@@ -145,7 +150,7 @@ async function testTopologyAndObservationRoom() {
   const flow = find(root, "Vorlauffühler").children[0];
   flow.value = "sensor.flow";
   flow.onchange();
-  const permission = find(root, "Anlagensensor in der Vorschau lesen").parent.children[0];
+  const permission = find(root, "Anlage und Heizkreise in der Vorschau lesen").parent.children[0];
   permission.checked = true;
   permission.onchange();
   assert.equal(config.plants[0].read_enabled, true);
@@ -160,7 +165,7 @@ async function testTopologyAndObservationRoom() {
   circuit.checked = true;
   circuit.onchange();
 
-  let value = 42.5;
+  let value = 42.5, actual = 19;
   panel.call = async (command, args) => {
     if (command === "config/save") {
       assert.equal(args.config.rooms[0].kind, undefined);
@@ -169,7 +174,7 @@ async function testTopologyAndObservationRoom() {
     }
     assert.equal(command, "preview");
     return {
-      rooms: {bathroom: {mode:"observation",actual_temperature:19}},
+      rooms: {bathroom: {mode:"observation",actual_temperature:actual}},
       preview_only: false,
       topology: {floors: {etage:["bathroom"]}, circuits:{kreis:["bathroom"]},
         sources: {"sensor.flow":{value,unit:"°C"}}},
@@ -186,9 +191,13 @@ async function testTopologyAndObservationRoom() {
   assert.equal(find(overviewRoom, "Temperatur ändern"), undefined);
   assert.ok(find(root, "Heizkreis (Anlage) · Neuer Beobachtungsraum"));
   assert.ok(find(root, "Vorlauf · 42,5 °C"));
+  const plantCard = find(root, "Ölkessel · Nur lesen").parent;
   value = 43;
+  actual = 20;
   await panel.refreshLive();
   assert.ok(find(root, "Vorlauf · 43 °C"));
+  assert.ok(find(root, "20,0 °C"));
+  assert.equal(find(root, "Ölkessel · Nur lesen").parent, plantCard);
   panel.results.bathroom.warnings = ["external_sensor_stale"];
   panel.render();
   assert.ok(find(root, "Messwert des Raumfühlers ist veraltet."));
@@ -213,7 +222,7 @@ async function testTopologyAndObservationRoom() {
   panel.tab = "overview";
   panel.render();
   assert.equal(find(root, "Zuordnungen und Quellen"), undefined);
-  assert.equal(find(root, "19,0 °C"), undefined);
+  assert.equal(find(root, "20,0 °C"), undefined);
   panel.call = async (command, args) => {
     if (command === "config/save") return structuredClone(args.config);
     throw new Error("offline");
@@ -231,3 +240,41 @@ async function testTopologyAndObservationRoom() {
   assert.ok(find(root, "Zuordnungen und Quellen"));
 }
 testTopologyAndObservationRoom().catch(error => { console.error(error); process.exitCode = 1; });
+
+function testPlantSchema() {
+  const panel = Object.create(Panel.prototype);
+  const main = node("main");
+  const pump = {id:"hp", name:"Pumpe", kind:"heat_pump", read_enabled:true,
+    mode_sensor:"sensor.mode", fault_sensor:"binary_sensor.fault", storage_sensor:"sensor.tank"};
+  const boiler = {id:"oil", name:"Kessel", kind:"oil", read_enabled:false,
+    burner_sensor:"binary_sensor.burner"};
+  Object.assign(panel, {
+    el:node, config:{plants:[pump,boiler], rooms:[], circuits:[
+      {id:"c", name:"Kreis", plant_id:"hp", return_sensor:"sensor.back"},
+    ]},
+    topology:{sources:{
+      "sensor.mode":{value:"Heizen",status:"ok"},
+      "binary_sensor.fault":{value:"on",status:"ok"},
+      "sensor.tank":{value:null,status:"stale"},
+      "binary_sensor.burner":{value:"on",status:"ok"},
+    }},
+    devices:[
+      {domain:"binary_sensor",entity_id:"binary_sensor.fault",measurement:"status",name:"Alarm"},
+      {domain:"binary_sensor",entity_id:"binary_sensor.window",name:"Fenster"},
+    ],
+  });
+  panel.renderTopologyPreview(main);
+  assert.ok(find(main,"Betriebsart · Heizen"));
+  assert.ok(find(main,"Speicher · Veraltet"));
+  assert.ok(find(main,"Rücklauf · Nicht verfügbar"));
+  assert.ok(find(main,"Ölkessel · Lesen deaktiviert"));
+  assert.equal(find(main,"Brenner · Ein"),undefined);
+  assert.deepEqual(panel.choices("binary_sensor").map(o=>o.id),["binary_sensor.window"]);
+  const fault = find(main,"Störungssignal · Störung");
+  assert.equal(fault.className,"reading fault");
+  panel.topology.sources["binary_sensor.fault"] = {value:null,status:"unavailable"};
+  for(const update of panel.readingUpdates)update();
+  assert.equal(fault.className,"reading");
+  assert.equal(fault.textContent,"Störungssignal · Nicht verfügbar");
+}
+testPlantSchema();

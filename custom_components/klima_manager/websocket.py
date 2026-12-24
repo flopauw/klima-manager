@@ -1,11 +1,12 @@
 """Admin-only local configuration and preview API. No device writes."""
 import voluptuous as vol
 from homeassistant.components import websocket_api
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .alerts import open_window_alerts
 from .actuation import plan_room
-from .discovery import is_temperature, is_humidity
+from .discovery import is_contact, is_humidity, is_mode, is_temperature
 from .manager import heating_settings
 from .topology import topology_preview
 
@@ -67,22 +68,31 @@ async def get_preview(hass, connection, msg):
 @websocket_api.async_response
 async def get_devices(hass, connection, msg):
     result = []
+    registry = er.async_get(hass)
     for state in hass.states.async_all():
         domain = state.domain
-        from homeassistant.helpers import entity_registry as er
-        registered=er.async_get(hass).async_get(state.entity_id)
-        if registered and registered.platform==DOMAIN:
-            continue
         if domain not in ("climate", "binary_sensor", "sensor", "person"):
             continue
-        if domain == "sensor" and not (is_temperature(state.attributes) or is_humidity(state.attributes)):
+        registered = registry.async_get(state.entity_id)
+        if registered and registered.platform == DOMAIN:
             continue
-        if domain == "binary_sensor" and state.attributes.get("device_class") not in ("window", "door", "opening"):
-            continue
-        result.append({"entity_id": state.entity_id, "name": state.name, "domain": domain,
-                       "available": state.state not in ("unknown", "unavailable")})
+        measurement = None
         if domain == "sensor":
-            result[-1]["measurement"] = "humidity" if is_humidity(state.attributes) else "temperature"
+            if is_temperature(state.attributes):
+                measurement = "temperature"
+            elif is_humidity(state.attributes):
+                measurement = "humidity"
+            elif is_mode(state.attributes):
+                measurement = "mode"
+            else:
+                continue
+        elif domain == "binary_sensor" and not is_contact(state.attributes):
+            measurement = "status"
+        device = {"entity_id": state.entity_id, "name": state.name, "domain": domain,
+                  "available": state.state not in ("unknown", "unavailable")}
+        if measurement:
+            device["measurement"] = measurement
+        result.append(device)
     connection.send_result(msg["id"], sorted(result, key=lambda x: (x["domain"], x["name"])))
 
 @websocket_api.websocket_command({
@@ -127,12 +137,13 @@ def sample_preview(hass, manager):
         state = hass.states.get(entity)
         if state is not None:
             states[entity] = state.state
+            reported = getattr(state, "last_reported", None) or state.last_updated
             readings[entity] = {"state": state.state, "last_changed": state.last_changed,
                                 "device_class": state.attributes.get("device_class"),
                                 "current_temperature": state.attributes.get("current_temperature"),
-                                "unit": state.attributes.get("unit_of_measurement") if state.domain == "sensor" else hass.config.units.temperature_unit}
-            reported = getattr(state, "last_reported", None) or state.last_updated
-            readings[entity]["age"] = now.timestamp() - reported.timestamp()
+                                "unit": state.attributes.get("unit_of_measurement") if state.domain == "sensor" else hass.config.units.temperature_unit,
+                                "options": state.attributes.get("options"), "reported_at": reported.isoformat(),
+                                "age": now.timestamp() - reported.timestamp()}
     results = manager.evaluate(states, now, readings)
     config = manager.configuration()
     devices = {}
