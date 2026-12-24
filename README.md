@@ -29,6 +29,8 @@ Die Karten `custom:klima-manager-room-card` und `custom:klima-manager-overview-c
 3. Wähle **+ Beobachtungsraum hinzufügen**, wenn du nur messen möchtest. Ein solcher Raum hat keinen Sollwert und keine Heizzeiten. Nur mit Temperaturfühler erhält er einen Isttemperatursensor. Kontakte, die ausschließlich zu Beobachtungsräumen gehören, können keine Heizpause auslösen.
 4. Speichere und kontrolliere unter **Übersicht** die Zuordnungen und Messwerte. Fehlende, unpassende oder über 30 Minuten alte Feuchte- und Vorlaufwerte erscheinen als Strich. Anlagen erhalten keine Befehle.
 
+Bei ungespeicherten Änderungen bleibt die Vorschau ausgeblendet. Wenn das Speichern gelingt, aber der Abruf der Vorschau fehlschlägt, versucht die Übersicht den Abruf automatisch erneut. Während du ein Feld bearbeitest, kannst du eine inzwischen eingetroffene Geräteliste über **Aktualisierte Geräteliste anzeigen** übernehmen.
+
 Beende vor einem Wechsel des Raumtyps die Steuerung und prüfe betroffene Fensterregeln. Sichere die Konfiguration. Beim Wechsel zum Beobachtungsraum entfallen Heizzeiten, Heizvorgaben und Heizentitäten. Individuelle Einstellungen entfernter Entitäten können verloren gehen. Bestehende Räume bleiben ohne Umstellung Heizräume.
 
 ## Den ersten Raum einrichten

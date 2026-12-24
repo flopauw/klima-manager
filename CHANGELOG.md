@@ -1,5 +1,8 @@
 # Unveröffentlicht
 
+- Das Panel übernimmt Eingaben direkt und sperrt die Bearbeitung während des Speicherns. Die Übersicht zeigt Messwerte erst wieder mit der passenden gespeicherten Konfiguration.
+- Die Heizkreisauswahl nennt die zugehörige Anlage. Beobachtungsräume melden fehlende oder veraltete Messwerte eines konfigurierten Raumfühlers.
+
 - Beobachtungsräume ohne Heizfunktion, optionale Luftfeuchte- und Vorlaufwerte sowie Zuordnungen für Etagen, Anlagen und Heizkreise im Admin-Panel. Vorhandene Heizräume benötigen keine Migration.
 - Beim Wechsel zum Beobachtungsraum werden überflüssige Heizentitäten entfernt. Vorher deren individuelle Einstellungen sichern.
 

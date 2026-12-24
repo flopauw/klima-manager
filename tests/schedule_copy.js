@@ -75,6 +75,8 @@ function node(tag, text) {
   const children = [];
   return {
     tag, text, children,
+    get options() { return children; },
+    get firstElementChild() { return children[0]; },
     append(...items) {
       for (const child of items) child.parent = this;
       children.push(...items);
@@ -132,6 +134,14 @@ async function testTopologyAndObservationRoom() {
   find(root, "+ Heizkreis hinzufügen").onclick();
   assert.deepEqual(config.plants, [{id:"anlage",name:"Anlage",kind:"oil",read_enabled:false}]);
   assert.deepEqual(config.circuits, [{id:"kreis",name:"Heizkreis",plant_id:"anlage"}]);
+  const plantFields = find(root, "Anlagen").parent.children[1];
+  const plantName = find(plantFields, "Name").children[0];
+  const plantOption = find(root, "Heizkreise").parent.children[1].children[2].children[0].children[0];
+  plantName.value = "Pumpe";
+  plantName.oninput();
+  assert.equal(plantOption.textContent, "Pumpe");
+  plantName.value = "Anlage";
+  plantName.oninput();
   const flow = find(root, "Vorlauffühler").children[0];
   flow.value = "sensor.flow";
   flow.onchange();
@@ -145,6 +155,7 @@ async function testTopologyAndObservationRoom() {
   floor.value = "etage";
   floor.onchange();
   const circuitGroup = assignedRoom.children.find(child=>child.children[0]?.text==="Heizkreise");
+  assert.ok(find(circuitGroup, "Heizkreis (Anlage)"));
   const circuit = circuitGroup.children[1].children[0];
   circuit.checked = true;
   circuit.onchange();
@@ -164,7 +175,10 @@ async function testTopologyAndObservationRoom() {
         sources: {"sensor.flow":{value,unit:"°C"}}},
     };
   };
-  await panel.save();
+  const saving = panel.save();
+  assert.equal(root.children[1].inert, true);
+  await saving;
+  assert.equal(root.children[1].inert, false);
   panel.tab = "overview";
   panel.render();
   const overviewRoom = root.children[1].children.find(child=>child.children[0]?.text===bathroom.name);
@@ -175,5 +189,45 @@ async function testTopologyAndObservationRoom() {
   value = 43;
   await panel.refreshLive();
   assert.ok(find(root, "Vorlauf · 43 °C"));
+  panel.results.bathroom.warnings = ["external_sensor_stale"];
+  panel.render();
+  assert.ok(find(root, "Messwert des Raumfühlers ist veraltet."));
+
+  panel.tab = "rooms";
+  panel.render();
+  const name = find(root, "Raumname").children[0];
+  const save = find(root, "Änderungen speichern");
+  assert.equal(save.disabled, true);
+  panel.deviceRefresh = 0;
+  panel.call = async () => [];
+  const refresh = panel.refreshDevices();
+  root.activeElement = {matches: selector => selector.includes("input")};
+  name.value = "Salon";
+  name.oninput();
+  await refresh;
+  assert.equal(panel.deviceUpdate.hidden, false);
+  assert.equal(panel.config.rooms[0].name, "Salon");
+  assert.equal(save.disabled, false);
+  assert.equal(find(root, "Änderungen speichern"), save);
+  assert.equal(find(root, "Raumname").children[0], name);
+  panel.tab = "overview";
+  panel.render();
+  assert.equal(find(root, "Zuordnungen und Quellen"), undefined);
+  assert.equal(find(root, "19,0 °C"), undefined);
+  panel.call = async (command, args) => {
+    if (command === "config/save") return structuredClone(args.config);
+    throw new Error("offline");
+  };
+  panel.editor = {id:"living"};
+  await panel.save();
+  assert.equal(panel.dirty, false);
+  assert.equal(panel.previewMissing, true);
+  assert.equal(panel.editor, null);
+  assert.equal(find(root, "Zuordnungen und Quellen"), undefined);
+  const preview = {rooms:panel.results, topology:panel.topology, preview_only:false};
+  panel.call = async () => preview;
+  await panel.refreshLive();
+  assert.equal(panel.previewMissing, false);
+  assert.ok(find(root, "Zuordnungen und Quellen"));
 }
 testTopologyAndObservationRoom().catch(error => { console.error(error); process.exitCode = 1; });

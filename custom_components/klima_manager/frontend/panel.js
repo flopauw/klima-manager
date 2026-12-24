@@ -38,6 +38,7 @@ class HeatingManagerPanel extends HTMLElement {
     finally{this.busy=false;this.render();}
   }
   applyPreview(preview){
+    this.previewMissing=false;
     this.results=preview.rooms;
     this.alerts=preview.alerts||[];
     this.topology=preview.topology;
@@ -46,11 +47,12 @@ class HeatingManagerPanel extends HTMLElement {
   }
   async refreshLive(){
     if(!this.isConnected||!this.config||this.tab!=="overview"||this.busy||this.dirty||this.editor||this.refreshing)return;
+    const config=this.config;
     this.refreshing=true;
     try{
       const preview=await this.call("preview");
-      if(!this.isConnected||this.tab!=="overview"||this.busy||this.dirty||this.editor)return;
-      const changed=this.controlError!==preview.control_error ||
+      if(this.config!==config||!this.isConnected||this.tab!=="overview"||this.busy||this.dirty||this.editor)return;
+      const changed=this.previewMissing||this.controlError!==preview.control_error ||
         JSON.stringify(this.results)!==JSON.stringify(preview.rooms) ||
         JSON.stringify(this.alerts)!==JSON.stringify(preview.alerts||[]) ||
         JSON.stringify(this.topology)!==JSON.stringify(preview.topology) ||
@@ -71,14 +73,64 @@ class HeatingManagerPanel extends HTMLElement {
       this.refreshing=false;
     }
   }
-  async refreshDevices(){const seq=++this.deviceRefresh;try{const devices=await this.call("devices");if(seq!==this.deviceRefresh)return;this.devices=devices;if(this.tab==="rooms"||this.tab==="topology")this.render();}catch(e){this.error="Geräteliste konnte nicht aktualisiert werden: "+(e.message||String(e));this.render();}}
+  async refreshDevices(){
+    const seq=++this.deviceRefresh;
+    try{
+      const devices=await this.call("devices");
+      if(seq!==this.deviceRefresh)return;
+      if(!this.deviceError&&JSON.stringify(devices)===JSON.stringify(this.devices))return;
+      this.devices=devices;
+      this.deviceError="";
+    }catch(e){
+      if(seq!==this.deviceRefresh)return;
+      this.deviceError="Geräteliste konnte nicht aktualisiert werden: "+(e.message||String(e));
+    }
+    // A delayed response must not replace the field being edited.
+    if(this.tab!=="rooms"&&this.tab!=="topology")return;
+    if(this.shadowRoot.activeElement?.matches("input,select")){
+      this.deviceUpdate.hidden=false;
+      this.deviceUpdate.textContent=this.deviceError||"Aktualisierte Geräteliste anzeigen";
+      return;
+    }
+    this.render();
+  }
   call(type, args={}) {return this._hass.callWS({type:"klima_manager/"+type,...args});}
-  async load(){this.busy=true;this.render();try{const [config,devices,preview]=await Promise.all([this.call("config/get"),this.call("devices"),this.call("preview")]);this.config=config;this.devices=devices;this.applyPreview(preview);this.dirty=false;this.error="";}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
-  async save(){this.busy=true;this.render();try{this.config=await this.call("config/save",{config:this.config});this.dirty=false;this.applyPreview(await this.call("preview"));this.error="";}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
+  async load(){this.deviceRefresh++;this.deviceError="";this.busy=true;this.render();try{const [config,devices,preview]=await Promise.all([this.call("config/get"),this.call("devices"),this.call("preview")]);this.config=config;this.devices=devices;this.applyPreview(preview);this.dirty=false;this.error="";}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
+  async save(){
+    this.busy=true;
+    this.render();
+    try{
+      this.config=await this.call("config/save",{config:this.config});
+      this.dirty=false;
+      this.error="";
+      this.editor=null;
+      this.previewMissing=true;
+      this.applyPreview(await this.call("preview"));
+    }catch(e){
+      if(this.dirty)this.error=e.message||String(e);
+      else this.liveError=true;
+    }finally{
+      this.busy=false;
+      this.render();
+    }
+  }
   el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
   button(label,fn){const b=this.el("button",label);b.disabled=this.busy;b.onclick=fn;return b;}
   edit(fn){fn();this.dirty=true;this.render();}
-  field(label,value,onchange,type="text"){const l=this.el("label",label);const i=this.el("input");i.type=type;i.value=value??"";if(type==="number"){i.min=5;i.max=30;i.step=.5;}i.onchange=()=>{onchange(type==="number"?Number(i.value):i.value);this.dirty=true;this.render();};l.append(i);return l;}
+  field(label,value,onchange,type="text"){
+    const field=this.el("label",label),input=this.el("input");
+    input.type=type;
+    input.value=value??"";
+    if(type==="number"){input.min=5;input.max=30;input.step=.5;}
+    input.oninput=()=>{
+      onchange(type==="number"?Number(input.value):input.value);
+      this.dirty=true;
+      this.saveButton.disabled=this.busy;
+      this.dirtyHint.hidden=false;
+    };
+    field.append(input);
+    return field;
+  }
   selectField(label,options,value,onchange){
     const field=this.el("label",label),select=this.el("select");
     for(const {id,name} of options){
@@ -154,7 +206,7 @@ class HeatingManagerPanel extends HTMLElement {
   renderRoom(room){
     const observation=room.kind==="observation",card=this.card(room.name);
     card.append(
-      this.field("Raumname",room.name,name=>room.name=name),
+      this.field("Raumname",room.name,name=>{room.name=name;card.firstElementChild.textContent=name;}),
       this.selectField("Raumtyp",[{id:"heating",name:"Heizraum"},{id:"observation",name:"Beobachtungsraum"}],
         room.kind??"heating",kind=>this.setRoomKind(room,kind)),
       this.sensorField("Temperaturfühler",room,"sensor","temperature",observation?"Kein Temperaturfühler":"Interne Thermostatmessung"),
@@ -168,7 +220,11 @@ class HeatingManagerPanel extends HTMLElement {
         id=>this.edit(()=>this.setOptionalField(room,"floor_id",id))));
     }
     if(circuits.length||room.circuit_ids?.length){
-      card.append(this.checks("Heizkreise",circuits,room.circuit_ids??[],ids=>this.setOptionalField(room,"circuit_ids",ids.length?ids:null)));
+      const choices=circuits.map(({id,name,plant_id})=>{
+        const plant=this.config.plants?.find(item=>item.id===plant_id);
+        return {id,name:plant?name+" ("+plant.name+")":name};
+      });
+      card.append(this.checks("Heizkreise",choices,room.circuit_ids??[],ids=>this.setOptionalField(room,"circuit_ids",ids.length?ids:null)));
     }
     if(!observation){
       const persons=room.persons??[];
@@ -200,6 +256,7 @@ class HeatingManagerPanel extends HTMLElement {
   }
   renderTopologySetup(main){
     const plants=this.config.plants??[];
+    const plantSelectors=[];
     const groups=[
       {key:"floors",title:"Etagen",label:"Etage",prefix:"etage",defaults:{},
         isUsed:id=>this.config.rooms.some(room=>room.floor_id===id),
@@ -215,7 +272,16 @@ class HeatingManagerPanel extends HTMLElement {
       const card=this.card(title);
       for(const row of this.config[key]??[]){
         const fields=this.el("fieldset");
-        fields.append(this.el("legend",row.name),this.field("Name",row.name,name=>row.name=name));
+        const legend=this.el("legend",row.name);
+        fields.append(legend,this.field("Name",row.name,name=>{
+          row.name=name;
+          legend.textContent=name;
+          if(key==="plants"){
+            for(const select of plantSelectors){
+              for(const option of select.options)if(option.value===row.id)option.textContent=name;
+            }
+          }
+        }));
         if(key==="plants"){
           fields.append(
             this.selectField("Anlagentyp",[{id:"oil",name:"Ölheizung"},{id:"heat_pump",name:"Wärmepumpe"}],
@@ -226,7 +292,9 @@ class HeatingManagerPanel extends HTMLElement {
           );
         }
         if(key==="circuits"){
-          fields.append(this.selectField("Anlage",plants,row.plant_id,id=>this.edit(()=>row.plant_id=id)));
+          const plant=this.selectField("Anlage",plants,row.plant_id,id=>this.edit(()=>row.plant_id=id));
+          plantSelectors.push(plant.firstElementChild);
+          fields.append(plant);
         }
         fields.append(this.button("Entfernen",()=>{
           if(isUsed(row.id)){
@@ -286,7 +354,7 @@ class HeatingManagerPanel extends HTMLElement {
     :host{display:block;color:var(--primary-text-color);font-family:inherit;background:var(--primary-background-color);min-height:100%}main{max-width:760px;margin:auto;padding:16px 16px 80px}h1{font-size:26px;margin:12px 0}h2{font-size:19px;margin:0 0 14px}nav,.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}button,input,select{font:inherit;color:inherit}button{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:12px 16px;min-height:44px;cursor:pointer}button.active{background:var(--primary-color);color:var(--text-primary-color,#fff)}button:disabled{opacity:.5}section{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;padding:16px;margin:12px 0}label{display:flex;flex-direction:column;gap:6px;margin:10px 0}input,select{box-sizing:border-box;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;min-height:44px;width:100%}fieldset{border:1px solid var(--divider-color);border-radius:10px;margin:12px 0;padding:10px}label.check{flex-direction:row;align-items:center;min-height:40px;margin:2px 0}input[type=checkbox]{width:22px;min-height:22px;flex-shrink:0}small{color:var(--secondary-text-color)}.notice{padding:12px;border-left:4px solid var(--warning-color,#e4a11b);background:var(--secondary-background-color)}.temp{font-size:32px;font-weight:600}.slot{border-top:1px solid var(--divider-color);margin:12px 0;padding-top:8px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
     *{box-sizing:border-box}main{overflow-wrap:anywhere}nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}nav button{padding:10px 4px;font-size:14px}.readings{display:grid;grid-template-columns:1fr 1fr;gap:12px}.temp{font-size:clamp(23px,6vw,32px);white-space:nowrap}.room-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.room-actions button{padding:10px 5px}.editor{border-top:1px solid var(--divider-color);padding-top:12px;margin-top:12px}.stepper{display:flex;align-items:center;justify-content:space-between;gap:8px}.stepper button{font-size:28px;min-width:54px}.stepper strong{font-size:30px;font-variant-numeric:tabular-nums}.success{padding:12px;border-left:4px solid var(--success-color,#399568);background:var(--secondary-background-color)}.status{font-weight:600;margin:8px 0}details{margin-top:12px;color:var(--secondary-text-color)}[hidden]{display:none!important}@media(max-width:420px){main{padding:10px 10px 80px}section{padding:12px}nav button{font-size:12px}input,select{font-size:16px}}
     .timeline-row{display:grid;grid-template-columns:42px minmax(0,1fr);gap:6px;align-items:center;margin:5px 0}.timeline-row>button{padding:4px;min-height:44px}.timeline-track{height:44px;position:relative;background:var(--secondary-background-color);border-radius:8px;overflow:hidden}.timeline-block{position:absolute;top:0;height:100%;min-height:0;border:1px solid var(--card-background-color);border-radius:4px;padding:0;color:white;font-size:12px;overflow:hidden;white-space:nowrap}.timeline-axis{display:flex;justify-content:space-between;margin-left:48px;font-size:11px;color:var(--secondary-text-color)}.timeline-legend{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;margin-top:12px}.timeline-legend span{padding-left:4px}.phase{display:block;width:100%;text-align:left;margin:6px 0}.day-chips{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.day-chips button{padding:4px;font-size:12px}.positive{background:#24794b;color:white;border-color:#24794b}.danger{color:var(--error-color,#c94b4b)}.danger-text{color:var(--error-color,#c94b4b)}.ok-text{color:var(--success-color,#399568)}input[type=range]{accent-color:var(--primary-color);padding:0}
-  `;root.append(style);const main=this.el("main");root.append(main);main.append(this.el("h1","Klima Manager"),this.el("small","Version "+new URL(import.meta.url).pathname.split("/").at(-2).slice(1)),this.el("p",this.live?"Aktive Heizungssteuerung":"Testbetrieb – keine Heizkörper werden gesteuert.","notice"));
+  `;root.append(style);const main=this.el("main");main.inert=this.busy;root.append(main);main.append(this.el("h1","Klima Manager"),this.el("small","Version "+new URL(import.meta.url).pathname.split("/").at(-2).slice(1)),this.el("p",this.live?"Aktive Heizungssteuerung":"Testbetrieb – keine Heizkörper werden gesteuert.","notice"));
   if(this.controlError && this.controlError!==this.error){
     const warning=this.el("p","Steuerung prüfen: "+this.controlError,"notice");
     warning.setAttribute("role","alert");
@@ -295,11 +363,22 @@ class HeatingManagerPanel extends HTMLElement {
   if(this.error)main.append(this.el("p",this.error,"notice"));if(this.notice){const n=this.el("p",this.notice,"success");n.setAttribute("role","status");main.append(n);}
   if(!this.config){main.append(this.button(this.busy?"Lädt …":"Erneut laden",()=>this.load()));return;}
   const nav=this.el("nav");for(const [id,name] of [["overview","Übersicht"],["rooms","Räume"],["topology","Zuordnungen"],["schedule","Heizzeiten"],["rules","Fensterregeln"],["vacation","Urlaub"],["history","Verlauf"],["analysis","Analyse & Export"]]){const b=this.button(name,()=>{this.tab=id;this.render();if(id==="rooms"||id==="topology")this.refreshDevices();});if(this.tab===id)b.className="active";nav.append(b);}main.append(nav);
-  const actions=this.el("div",undefined,"actions");const save=this.button(this.busy?"Speichert …":"Änderungen speichern",()=>this.save());save.disabled=this.busy||!this.dirty;actions.append(save,this.button("Neu laden",()=>{if(!this.dirty||confirm("Ungespeicherte Änderungen verwerfen?"))this.load();}));if(this.tab!=="overview"||this.dirty)main.append(actions);else main.append(this.button("Aktualisieren",()=>this.load()),this.el("small",this.liveError?"Verbindung unterbrochen · Messwerte möglicherweise veraltet":this.lastRefresh?"Live · "+this.lastRefresh.toLocaleTimeString("de-DE"):"Live-Aktualisierung aktiv","live-stamp"));if(this.dirty)main.append(this.el("small","Ungespeicherte Änderungen – Vorschau zeigt zuletzt gespeicherte Einstellungen."));
+  const actions=this.el("div",undefined,"actions");const save=this.button(this.busy?"Speichert …":"Änderungen speichern",()=>this.save());this.saveButton=save;save.disabled=this.busy||!this.dirty;actions.append(save,this.button("Neu laden",()=>{if(!this.dirty||confirm("Ungespeicherte Änderungen verwerfen?"))this.load();}));if(this.tab!=="overview"||this.dirty)main.append(actions);else main.append(this.button("Aktualisieren",()=>this.load()),this.el("small",this.liveError?"Verbindung unterbrochen · Messwerte möglicherweise veraltet":this.lastRefresh?"Live · "+this.lastRefresh.toLocaleTimeString("de-DE"):"Live-Aktualisierung aktiv","live-stamp"));
+  this.dirtyHint=this.el("small","Ungespeicherte Änderungen. Speichere oder lade neu, um die Vorschau zu sehen.");
+  this.dirtyHint.hidden=!this.dirty;
+  main.append(this.dirtyHint);
+  if(this.tab==="rooms"||this.tab==="topology"){
+    this.deviceUpdate=this.button(this.deviceError||"Aktualisierte Geräteliste anzeigen",
+      ()=>this.deviceError?this.refreshDevices():this.render());
+    this.deviceUpdate.hidden=!this.deviceError;
+    main.append(this.deviceUpdate);
+  }
+  if(this.previewMissing)main.append(this.el("p","Konfiguration gespeichert. Vorschau nicht verfügbar. Öffne die Übersicht für einen erneuten Abruf.","notice"));
   if(this.tab==="overview"){
     const toggle=this.button(this.live?"Steuerung beenden":"Steuerung aktivieren",()=>this.toggleControl());
-    toggle.disabled=this.busy||this.dirty||(!this.live&&!this.config.rooms.some(room=>room.kind!=="observation"));
+    toggle.disabled=this.busy||this.dirty||(!this.live&&(this.previewMissing||!this.config.rooms.some(room=>room.kind!=="observation")));
     main.append(toggle);
+    if(this.dirty||this.previewMissing)return;
     this.renderTopologyPreview(main);
     for(const a of this.alerts||[])main.append(this.el("p","Fenster seit mindestens 30 Minuten geöffnet: "+(this.devices.find(d=>d.entity_id===a.entity_id)?.name||a.entity_id),"notice"));
     if(!this.config.rooms.length)main.append(this.el("p","Noch keine Räume eingerichtet. Öffne den Bereich Räume."));
@@ -307,6 +386,8 @@ class HeatingManagerPanel extends HTMLElement {
       const c=this.card(r.name),p=this.results[r.id],fmt=v=>Number.isFinite(v)?v.toLocaleString("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1})+" °C":"–";
       if(r.kind==="observation"||p?.mode==="observation"){
         c.append(this.el("p","Beobachtungsraum","status"),this.el("small","Isttemperatur"),this.el("div",fmt(p?.actual_temperature),"temp"));
+        if(p?.warnings?.includes("external_sensor_stale"))c.append(this.el("p","Messwert des Raumfühlers ist veraltet.","notice"));
+        else if(p?.warnings?.includes("external_sensor_unavailable"))c.append(this.el("p","Kein gültiger Messwert vom Raumfühler.","notice"));
         main.append(c);
         continue;
       }
