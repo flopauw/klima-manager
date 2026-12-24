@@ -1,10 +1,10 @@
-# Arbeitsstand vom 23.12.2026
+# Arbeitsstand vom 24.12.2026
 
-Branch `codex/development/heizphase-sensor` auf Basis von `e5ce393`. Korrektur für 1.0.2 nach einem fehlenden Argument im Sensoraufruf in 1.0.1.
+Auf `main` (Basis `3a5fb0f`) wurde die geprüfte Dokumentation aus `591f5a1` übernommen. Die Erweiterungen für den Klima Manager bleiben Entwürfe. Der Softwarestand ist weiterhin 1.0.2.
 
-- KM-001 bis KM-004 betreffen die doppelte Übernahmeprüfung, die aktive Planauswahl sowie Anzeige und Wiederherstellung bei Fehlern. Der gemeinsame Stopp bei einem fehlgeschlagenen Gerätebefehl bleibt erhalten, weil bisherige Automationen mehrere Räume steuern können.
-- KM-005 bis KM-009 ergänzen isolierte HA- und Frontendtests, trennen den Wochenplaneditor, beziehen die Version aus dem Manifest und dokumentieren die Journalgrenzen. Details stehen in README und CHANGELOG.
-- 1.0.2 korrigiert die Übergabe der Anwesenheitsabfrage an den Zeitstempel-Sensor. Beide Aufrufer wurden unabhängig geprüft. Der neue Test vergleicht Sensor und manuelle Einstellung bei Anwesenheit, Abwesenheit und unbekanntem Status und prüft das Entfernen eines Raums.
-- Lokal bestanden sind 80 Unit-Tests, 6 isolierte HA-Tests, Python-Kompilierung und beide JavaScript-Tests.
+- [PROJECT.md](PROJECT.md) beschreibt die optionalen Funktionen, das Live-Dashboard und die Abnahmekriterien. [ROADMAP.md](ROADMAP.md) ordnet die Umsetzungsvorschläge, Prüfungen und offenen Entscheidungen. Außer diesen Dokumenten wurde nur dieser Status aktualisiert.
+- Abgeglichen mit der Raumregelung, dem Übernahmeverfahren, den Karten, dem Admin-Panel, drei bestehenden Lüftungsautomationen und dem verlinkten Simon42-Artikel. Die Videos selbst waren nicht abrufbar. Die direkte visuelle Gegenprüfung bleibt offen.
+- Unabhängige Nachprüfung zu Fensterübersteuerung, Teilausfall, fremden Wärmeanforderungen und Zugriffsrechten bestanden. Relative Links, Tabellen und Feuchtebeispiel geprüft. Keine Implementierung, keine Laufzeit- oder Anlagentests und keine Änderung an Home Assistant.
+- Nächster Schritt ist die Abstimmung des vorgeschlagenen Raum- und Anlagenmodells und der Lüftungsgrenzen. Vor aktiver Steuerung fehlen konkrete Geräteprofile und eine gesonderte Freigabe zur Umsetzung.
 
-Vor der Veröffentlichung GitHub Actions prüfen. Nach dem Neustart die Zeitstempel der nächsten Heizphasen und das Fehlerprotokoll kontrollieren.
+Aus dem [vorigen Arbeitsstand](https://github.com/flopauw/klima-manager/blob/016751b/STATUS.md) bleibt die Kontrolle der nächsten Heizphasen und des Fehlerprotokolls nach dem Neustart außerhalb dieses Planungsauftrags.
