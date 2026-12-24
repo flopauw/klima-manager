@@ -22,13 +22,22 @@ Alternativ kopierst du den gesamten Ordner `custom_components/klima_manager` nac
 
 Die Karten `custom:klima-manager-room-card` und `custom:klima-manager-overview-card` stehen nach Einbindung der Kartenressource und Neuladen des Browsers bereit. Die Raumkarte benötigt die Climate-Entität des gewünschten Raums.
 
+## Zuordnungen und Beobachtungsräume im Entwicklungsstand
+
+1. Öffne **Zuordnungen**. Lege bei Bedarf Etagen, Anlagen (Ölheizung oder Wärmepumpe) und deren Heizkreise an. Für die Vorlauftemperatur wählst du einen eigenen Temperaturfühler und aktivierst die Lesefreigabe. Sie ist anfangs ausgeschaltet.
+2. Unter **Räume** kannst du pro Raum eine Etage, mehrere Heizkreise und einen Sensor für relative Luftfeuchte auswählen. Heizkreise dürfen mehrere Etagen versorgen. In der Etagenliste erscheint jeder Raum einmal.
+3. Wähle **+ Beobachtungsraum hinzufügen**, wenn du nur messen möchtest. Ein solcher Raum hat keinen Sollwert und keine Heizzeiten. Nur mit Temperaturfühler erhält er einen Isttemperatursensor. Kontakte, die ausschließlich zu Beobachtungsräumen gehören, können keine Heizpause auslösen.
+4. Speichere und kontrolliere unter **Übersicht** die Zuordnungen und Messwerte. Fehlende, unpassende oder über 30 Minuten alte Feuchte- und Vorlaufwerte erscheinen als Strich. Anlagen erhalten keine Befehle.
+
+Beende vor einem Wechsel des Raumtyps die Steuerung und prüfe betroffene Fensterregeln. Sichere die Konfiguration. Beim Wechsel zum Beobachtungsraum entfallen Heizzeiten, Heizvorgaben und Heizentitäten. Individuelle Einstellungen entfernter Entitäten können verloren gehen. Bestehende Räume bleiben ohne Umstellung Heizräume.
+
 ## Den ersten Raum einrichten
 
 Für den eigenständigen Betrieb brauchst du weder eine bestehende Automation noch einen externen Zeitplan.
 
 Lege einen Raum an, ordne seine Heizkörperthermostate zu und ergänze bei Bedarf einen externen Fühler und Fensterkontakte. Hinterlege die Heizzeiten. Prüfe im Testbetrieb die berechneten Sollwerte bei geöffnetem Fenster und beim nächsten Zeitwechsel.
 
-**Im aktiven Betrieb kann die Integration reale Thermostate steuern.** Speichere mindestens einen Raum und wähle in der Übersicht **Steuerung aktivieren**. Lass das Eingabefeld für den eigenständigen Betrieb leer. Stelle sicher, dass keine andere Regel dieselben Geräte steuert.
+**Im aktiven Betrieb kann die Integration reale Thermostate steuern.** Speichere mindestens einen Heizraum und wähle in der Übersicht **Steuerung aktivieren**. Lass das Eingabefeld für den eigenständigen Betrieb leer. Stelle sicher, dass keine andere Regel dieselben Geräte steuert.
 
 Optional kannst du bisherige Heizregeln als kommagetrennte IDs angeben (z. B. `automation.heizung_bad, switch.schedule_buero`). Nur diese Regeln werden ausgeschaltet und laufende Automationsaktionen gestoppt. **Steuerung beenden** stellt deren vorherigen Ein/Aus-Zustand wieder her. Ohne Altregeln bleiben die zuletzt gesetzten Thermostatwerte bestehen. Prüfe nach einem Update den Betriebsmodus und die tatsächlichen Gerätezustände.
 

@@ -3,7 +3,8 @@ from datetime import timedelta
 
 def open_window_alerts(config, readings, now, minutes=30):
     alerts=[]
-    contacts={c for r in config["rooms"] for c in r.get("contacts", [])}
+    contacts = {contact for room in config["rooms"] if room.get("kind") != "observation"
+                for contact in room.get("contacts", [])}
     for contact in sorted(contacts):
         state=readings.get(contact,{})
         changed=state.get("last_changed")

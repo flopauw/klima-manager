@@ -1,7 +1,7 @@
 // Weekly schedule editor. Edits stay local until the panel saves the configuration.
 export function scheduleCopy(panel, target, keys) {
   const box=panel.el("div",undefined,"room-actions");
-  const sources=panel.config.rooms.filter(r=>r.id!==target.id && keys.some(k=>r[k]?.length));
+  const sources=panel.config.rooms.filter(r=>r.kind!=="observation" && r.id!==target.id && keys.some(k=>r[k]?.length));
   if(!sources.length)return box;
   const label=panel.el("label",keys.length===2?"Wochenpläne übernehmen von":"Aktiven Wochenplan übernehmen von");
   const select=panel.el("select");
@@ -28,10 +28,11 @@ export function renderSchedule(panel, main) {
   const fmt=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
   const names=["Mo","Di","Mi","Do","Fr","Sa","So"];
   const color=t=>t>=21?"#b65b42":t>=19?"#a67732":"#397b9c";
-  if(!panel.config.rooms.length){main.append(panel.el("p","Bitte zuerst einen Raum einrichten."));return;}
-  let r=panel.config.rooms.find(x=>x.id===panel.scheduleRoom)||panel.config.rooms[0];panel.scheduleRoom=r.id;
+  const rooms=panel.config.rooms.filter(room=>room.kind!=="observation");
+  if(!rooms.length){main.append(panel.el("p","Bitte zuerst einen Heizraum einrichten."));return;}
+  const r=rooms.find(x=>x.id===panel.scheduleRoom)||rooms[0];panel.scheduleRoom=r.id;
   const label=panel.el("label","Raum"),roomSelect=panel.el("select");
-  for(const room of panel.config.rooms){const o=panel.el("option",room.name);o.value=room.id;roomSelect.append(o);}roomSelect.value=r.id;roomSelect.onchange=()=>{panel.scheduleRoom=roomSelect.value;panel.scheduleKey="slots";panel.selectedSlot=null;panel.render();};label.append(roomSelect);main.append(label);
+  for(const room of rooms){const o=panel.el("option",room.name);o.value=room.id;roomSelect.append(o);}roomSelect.value=r.id;roomSelect.onchange=()=>{panel.scheduleRoom=roomSelect.value;panel.scheduleKey="slots";panel.selectedSlot=null;panel.render();};label.append(roomSelect);main.append(label);
   const key=panel.scheduleKey==="away_slots"?"away_slots":"slots";r[key]??=[];
   const daySlots = weekday => r[key]
     .filter(slot => slot.weekdays.includes(weekday))

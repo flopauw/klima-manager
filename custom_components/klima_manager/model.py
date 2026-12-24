@@ -1,6 +1,7 @@
 """Strict local configuration validation, independent of HA."""
 import math
 import re
+from .topology import validate_topology
 
 def temperature(value):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 5 <= value <= 30:
@@ -28,10 +29,12 @@ def validate_slots(slots):
             occupied.update(keys)
 
 def validate_config(config):
-    if not isinstance(config, dict) or not {"rooms", "rules"} <= set(config) or set(config) - {"rooms", "rules", "vacation"}:
+    if not isinstance(config, dict) or not {"rooms", "rules"} <= set(config) or set(config) - {"rooms", "rules", "vacation", "plants", "floors", "circuits"}:
         raise ValueError("Invalid configuration")
     if not isinstance(config["rooms"], list) or not isinstance(config["rules"], list):
         raise ValueError("Rooms and rules must be lists")
+    validate_topology(config)
+    heating = set()
     ids, thermostats, contacts = set(), set(), set()
     for room in config["rooms"]:
         rid = room["id"]
@@ -41,13 +44,20 @@ def validate_config(config):
         if not isinstance(room["name"], str) or not room["name"].strip():
             raise ValueError("Room name required")
         entities(room["thermostats"], "climate")
+        entities(room.get("contacts", []), "binary_sensor")
+        if room.get("sensor") is not None:
+            entities([room["sensor"]], "sensor")
+        if room.get("kind") == "observation":
+            if room["thermostats"] or any(k in room for k in (
+                "hold", "fallback", "slots", "away_slots", "pause_temperature", "persons"
+            )):
+                raise ValueError("Observation rooms cannot have heating settings")
+            continue
+        contacts.update(room.get("contacts", []))
+        heating.add(rid)
         if not room["thermostats"] or thermostats.intersection(room["thermostats"]):
             raise ValueError("Each thermostat must belong to exactly one room")
         thermostats.update(room["thermostats"])
-        entities(room.get("contacts", []), "binary_sensor")
-        contacts.update(room.get("contacts", []))
-        if room.get("sensor") is not None:
-            entities([room["sensor"]], "sensor")
         temperature(room["fallback"])
         if room.get("pause_temperature") is not None:
             temperature(room["pause_temperature"])
@@ -63,7 +73,7 @@ def validate_config(config):
         entities(rule["sources"], "binary_sensor")
         if not rule["sources"] or not set(rule["sources"]) <= contacts:
             raise ValueError("Rule must reference configured contacts")
-        if not rule["targets"] or not set(rule["targets"]) <= ids:
+        if not rule["targets"] or not set(rule["targets"]) <= heating:
             raise ValueError("Rule must reference configured rooms")
     from .operating import validate_operation
     validate_operation(config)

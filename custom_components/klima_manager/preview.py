@@ -13,6 +13,14 @@ def preview(config, states, now: datetime, readings=None):
     opened = frozenset(c for c in sources if states.get(c) == "on") | unknown
     result = {}
     for room in config["rooms"]:
+        if room.get("kind") == "observation":
+            actual, source, warnings = room_temperature(room, readings or {})
+            result[room["id"]] = {
+                "mode": "observation", "temperature": None, "reason": "observation",
+                "actual_temperature": actual, "temperature_source": source,
+                "warnings": warnings, "away": False,
+            }
+            continue
         away, raw = active_schedule(room, states.get)
         slots = tuple(Slot(frozenset(s["weekdays"]), s["start"], s["end"], s["temperature"]) for s in raw)
         manual, vacation, override = active_modes(config, room, now)

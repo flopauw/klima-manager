@@ -29,7 +29,8 @@ assert.equal(p.dirty,true);
 // Exercise the extracted editor through the panel, including both schedule modes.
 const editor = Object.create(Panel.prototype);
 const room = {id: "r", name: "Raum", fallback: 18, slots: [], away_slots: []};
-editor.config = {rooms: [room]};
+const observation = {id: "o", name: "Beobachtung", kind: "observation"};
+editor.config = {rooms: [observation, room]};
 editor.render = () => {};
 editor.el = (tag, text) => ({tag, text, style: {}, append() {}, setAttribute() {}});
 const actions = new Map();
@@ -48,6 +49,7 @@ editor.renderSchedule(main);
 actions.get("Phase teilen")();
 assert.deepEqual(room.away_slots.map(s => [s.start, s.end]), [[0, 60], [60, 120]]);
 assert.notEqual(room.away_slots[0].weekdays, room.away_slots[1].weekdays);
+assert.equal(observation.slots, undefined);
 
 // Even if the room snapshot is unchanged, a recovery error must refresh the panel.
 async function testControlError() {
@@ -68,3 +70,110 @@ async function testControlError() {
   assert.equal(renders, 2);
 }
 testControlError().catch(error => { console.error(error); process.exitCode = 1; });
+
+function node(tag, text) {
+  const children = [];
+  return {
+    tag, text, children,
+    append(...items) {
+      for (const child of items) child.parent = this;
+      children.push(...items);
+    },
+    replaceChildren() { children.length = 0; },
+    querySelector() { return null; },
+    setAttribute() {},
+  };
+}
+function find(node, text) {
+  if (node.text === text) return node;
+  for (const child of node.children) {
+    const match = find(child, text);
+    if (match) return match;
+  }
+}
+
+async function testTopologyAndObservationRoom() {
+  const panel = Object.create(Panel.prototype);
+  const config = {
+    rooms: [{id:"living",name:"Wohnzimmer",thermostats:["climate.living"],fallback:18,
+      contacts:["binary_sensor.shared"]}],
+    rules: [],
+  };
+  const root = node("root");
+  Object.assign(panel, {
+    config, isConnected: true, tab: "rooms", live: true, results: {}, shadowRoot: root, el: node,
+    devices: [
+      {domain:"sensor",measurement:"humidity",entity_id:"sensor.humidity",name:"Feuchte",available:true},
+      {domain:"sensor",measurement:"temperature",entity_id:"sensor.flow",name:"Vorlauf",available:true},
+    ],
+    id: prefix => prefix ?? "bathroom",
+  });
+  panel.render();
+  find(root, "+ Beobachtungsraum hinzufügen").onclick();
+  const bathroom = config.rooms[1];
+  assert.deepEqual(bathroom, {id:"bathroom",name:"Neuer Beobachtungsraum",kind:"observation",thermostats:[],contacts:[]});
+  bathroom.contacts = ["binary_sensor.shared", "binary_sensor.observation_only"];
+  const roomCard = panel.renderRoom(bathroom);
+  assert.equal(find(roomCard, "Heizkörper"), undefined);
+  const humidity = find(roomCard, "Luftfeuchtefühler").children[0];
+  assert.equal(humidity.children[1].value, "sensor.humidity");
+  humidity.value = "sensor.humidity";
+  humidity.onchange();
+  assert.equal(bathroom.humidity_sensor, "sensor.humidity");
+  assert.equal(find(roomCard, "Temperaturfühler").children[0].children[1].value, "sensor.flow");
+  assert.deepEqual([...panel.ruleContacts()], ["binary_sensor.shared"]);
+  panel.setRoomKind(bathroom, "heating");
+  assert.equal(bathroom.kind, "observation");
+
+  panel.tab = "topology";
+  panel.render();
+  find(root, "+ Etage hinzufügen").onclick();
+  find(root, "+ Anlage hinzufügen").onclick();
+  find(root, "+ Heizkreis hinzufügen").onclick();
+  assert.deepEqual(config.plants, [{id:"anlage",name:"Anlage",kind:"oil",read_enabled:false}]);
+  assert.deepEqual(config.circuits, [{id:"kreis",name:"Heizkreis",plant_id:"anlage"}]);
+  const flow = find(root, "Vorlauffühler").children[0];
+  flow.value = "sensor.flow";
+  flow.onchange();
+  const permission = find(root, "Anlagensensor in der Vorschau lesen").parent.children[0];
+  permission.checked = true;
+  permission.onchange();
+  assert.equal(config.plants[0].read_enabled, true);
+  assert.equal(config.plants[0].flow_sensor, "sensor.flow");
+  const assignedRoom = panel.renderRoom(bathroom);
+  const floor = find(assignedRoom, "Etage").children[0];
+  floor.value = "etage";
+  floor.onchange();
+  const circuitGroup = assignedRoom.children.find(child=>child.children[0]?.text==="Heizkreise");
+  const circuit = circuitGroup.children[1].children[0];
+  circuit.checked = true;
+  circuit.onchange();
+
+  let value = 42.5;
+  panel.call = async (command, args) => {
+    if (command === "config/save") {
+      assert.equal(args.config.rooms[0].kind, undefined);
+      assert.deepEqual(args.config.rooms[1].circuit_ids, ["kreis"]);
+      return structuredClone(args.config);
+    }
+    assert.equal(command, "preview");
+    return {
+      rooms: {bathroom: {mode:"observation",actual_temperature:19}},
+      preview_only: false,
+      topology: {floors: {etage:["bathroom"]}, circuits:{kreis:["bathroom"]},
+        sources: {"sensor.flow":{value,unit:"°C"}}},
+    };
+  };
+  await panel.save();
+  panel.tab = "overview";
+  panel.render();
+  const overviewRoom = root.children[1].children.find(child=>child.children[0]?.text===bathroom.name);
+  assert.ok(find(overviewRoom, "19,0 °C"));
+  assert.equal(find(overviewRoom, "Temperatur ändern"), undefined);
+  assert.ok(find(root, "Heizkreis (Anlage) · Neuer Beobachtungsraum"));
+  assert.ok(find(root, "Vorlauf · 42,5 °C"));
+  value = 43;
+  await panel.refreshLive();
+  assert.ok(find(root, "Vorlauf · 43 °C"));
+}
+testTopologyAndObservationRoom().catch(error => { console.error(error); process.exitCode = 1; });

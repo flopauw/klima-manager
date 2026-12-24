@@ -1,10 +1,9 @@
 # Arbeitsstand vom 24.12.2026
 
-Auf `main` (Basis `3a5fb0f`) wurde die geprüfte Dokumentation aus `591f5a1` übernommen. Die Erweiterungen für den Klima Manager bleiben Entwürfe. Der Softwarestand ist weiterhin 1.0.2.
+Etappe 1 auf `codex/development/konfiguration-vorschau`, Basis `main` bei `fd734b0` (1.0.2). Entwicklungsstand ohne Release oder Änderung an laufenden Anlagen.
 
-- [PROJECT.md](PROJECT.md) beschreibt die optionalen Funktionen, das Live-Dashboard und die Abnahmekriterien. [ROADMAP.md](ROADMAP.md) ordnet die Umsetzungsvorschläge, Prüfungen und offenen Entscheidungen. Außer diesen Dokumenten wurde nur dieser Status aktualisiert.
-- Abgeglichen mit der Raumregelung, dem Übernahmeverfahren, den Karten, dem Admin-Panel, drei bestehenden Lüftungsautomationen und dem verlinkten Simon42-Artikel. Die Videos selbst waren nicht abrufbar. Die direkte visuelle Gegenprüfung bleibt offen.
-- Unabhängige Nachprüfung zu Fensterübersteuerung, Teilausfall, fremden Wärmeanforderungen und Zugriffsrechten bestanden. Relative Links, Tabellen und Feuchtebeispiel geprüft. Keine Implementierung, keine Laufzeit- oder Anlagentests und keine Änderung an Home Assistant.
-- Nächster Schritt ist die Abstimmung des vorgeschlagenen Raum- und Anlagenmodells und der Lüftungsgrenzen. Vor aktiver Steuerung fehlen konkrete Geräteprofile und eine gesonderte Freigabe zur Umsetzung.
-
-Aus dem [vorigen Arbeitsstand](https://github.com/flopauw/klima-manager/blob/016751b/STATUS.md) bleibt die Kontrolle der nächsten Heizphasen und des Fehlerprotokolls nach dem Neustart außerhalb dieses Planungsauftrags.
+- Umgesetzt sind ausdrücklich gewählte Beobachtungsräume, optionale relative Feuchte und Vorlauftemperatur, Lesefreigabe je Anlage und die Zuordnung von Räumen zu einer Etage und mehreren Heizkreisen. Das Panel zeigt die gespeicherten Zuordnungen und Messwerte. Die [Anleitung](README.md) beschreibt Einrichtung und Raumtypwechsel.
+- In `custom_components/klima_manager` prüfen Modell, Vorschau, Admin-API und Entitäten die Trennung von Messung und Heizung. Keine neuen Gerätebefehle. Die unabhängige Nachprüfung bestätigt, dass reine Beobachtungskontakte keine Heizregeln auslösen und Vorlauffühler keine Raumfühler sein können.
+- Lokal bestanden 91 Python-Unit-Tests, 8 isolierte Home-Assistant-Tests, beide JavaScript-Tests, Kompilierung, JavaScript-Syntax und Diff-Prüfung. Getestet wurden unter anderem Rücklesen, ungültige Zuordnungen, aktive Bestandssteuerung, Rechte, Entitätswechsel und pseudonymisierte Exporte.
+- Offen ist die manuelle Abnahme im HA-Panel mit einer Testkonfiguration. Dazu Etagen und übergreifende Heizkreise anlegen, einen Beobachtungsraum ergänzen, speichern und nach Neustart Zuordnungen und Messwerte kontrollieren. Kein Test mit realen Geräten. Beim Entfernen von Heizentitäten können individuelle Einstellungen verloren gehen.
+- Für weitere Etappen fehlt die Freigabe. Die [Roadmap](ROADMAP.md) enthält die offenen Entscheidungen einschließlich der Lüftungsgrenzen. Die Kontrolle früherer Heizphasen am Bestand bleibt außerhalb dieses Auftrags.

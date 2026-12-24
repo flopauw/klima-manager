@@ -15,6 +15,33 @@ def pseudonymize_export(data):
             mapping[value]=f"{domain}.quelle_{counters[domain]:03d}"
     for e in data["sources"]:entity(e)
     configs=[data["configuration_at_export"]]+[j["data"] for j in data.get("journal",[]) if j["kind"] in ("configuration_saved","integration_setup")]
+    # Remap each namespace separately. A floor ID can also be a room ID
+    # or a schema key, so do not substitute it throughout the entire export.
+    groups = {"floors": "Etage", "plants": "Anlage", "circuits": "Heizkreis"}
+    aliases = {group: {} for group in groups}
+    for config in configs:
+        for group, label in groups.items():
+            ids = aliases[group]
+            for item in config.get(group, []):
+                index = ids.setdefault(item["id"], len(ids) + 1)
+                item["id"] = f"{label.lower()}_{index:02d}"
+                item["name"] = f"{label} {index:02d}"
+                entity(item.get("flow_sensor"))
+    def alias(group, key):
+        return f"{groups[group].lower()}_{aliases[group][key]:02d}"
+    for config in configs:
+        for circuit in config.get("circuits", []):
+            circuit["plant_id"] = alias("plants", circuit["plant_id"])
+        for room in config.get("rooms", []):
+            entity(room.get("humidity_sensor"))
+            if "floor_id" in room:
+                room["floor_id"] = alias("floors", room["floor_id"])
+            if "circuit_ids" in room:
+                room["circuit_ids"] = [alias("circuits", k) for k in room["circuit_ids"]]
+    topology = data.get("current_decisions", {}).get("topology", {})
+    for group in ("floors", "circuits"):
+        if group in topology:
+            topology[group] = {alias(group, key): rooms for key, rooms in topology[group].items()}
     room_ids={}
     for config in configs:
         for room in config.get("rooms",[]):

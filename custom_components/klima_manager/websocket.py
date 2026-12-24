@@ -5,7 +5,9 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .alerts import open_window_alerts
 from .actuation import plan_room
-from .discovery import is_temperature
+from .discovery import is_temperature, is_humidity
+from .manager import heating_settings
+from .topology import topology_preview
 
 def manager_for(hass):
     entries = [e for e in hass.config_entries.async_entries(DOMAIN)
@@ -36,8 +38,12 @@ async def get_config(hass, connection, msg):
 async def save_config(hass, connection, msg):
     try:
         manager = manager_for(hass)
-        result = await manager.replace_configuration(msg["config"])
-        manager.control.request_tick()
+        # Serialize role changes with takeover and the running control loop.
+        async with manager.control.guard:
+            previous = heating_settings(manager.configuration())
+            result = await manager.replace_configuration(msg["config"])
+            if heating_settings(result) != previous:
+                manager.control.request_tick()
         if hasattr(manager,'publish_entities'):
             manager.publish_entities()
         connection.send_result(msg["id"], result)
@@ -69,12 +75,14 @@ async def get_devices(hass, connection, msg):
             continue
         if domain not in ("climate", "binary_sensor", "sensor", "person"):
             continue
-        if domain == "sensor" and not is_temperature(state.attributes):
+        if domain == "sensor" and not (is_temperature(state.attributes) or is_humidity(state.attributes)):
             continue
         if domain == "binary_sensor" and state.attributes.get("device_class") not in ("window", "door", "opening"):
             continue
         result.append({"entity_id": state.entity_id, "name": state.name, "domain": domain,
                        "available": state.state not in ("unknown", "unavailable")})
+        if domain == "sensor":
+            result[-1]["measurement"] = "humidity" if is_humidity(state.attributes) else "temperature"
     connection.send_result(msg["id"], sorted(result, key=lambda x: (x["domain"], x["name"])))
 
 @websocket_api.websocket_command({
@@ -120,6 +128,7 @@ def sample_preview(hass, manager):
         if state is not None:
             states[entity] = state.state
             readings[entity] = {"state": state.state, "last_changed": state.last_changed,
+                                "device_class": state.attributes.get("device_class"),
                                 "current_temperature": state.attributes.get("current_temperature"),
                                 "unit": state.attributes.get("unit_of_measurement") if state.domain == "sensor" else hass.config.units.temperature_unit}
             reported = getattr(state, "last_reported", None) or state.last_updated
@@ -138,6 +147,7 @@ def sample_preview(hass, manager):
             room, results[room["id"]], devices, regulation=regulation, now=clock, advance=advance
         )
     return {"preview_only": not getattr(getattr(manager,"control",None),"active",False), "rooms": results,
+            "topology": topology_preview(config, readings),
             "alerts": open_window_alerts(config, readings, now)}
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/control/status"})

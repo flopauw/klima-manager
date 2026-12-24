@@ -3,7 +3,7 @@ from homeassistant.components.binary_sensor import BinarySensorEntity,BinarySens
 from .room_entities import RoomEntity,setup_rooms
 
 async def async_setup_entry(hass,entry,async_add_entities):
-    await setup_rooms(hass,entry,async_add_entities,lambda m,e,r:[RoomBinary(m,e,r,"window","Fensterpause"),RoomBinary(m,e,r,"fault","Störung")])
+    await setup_rooms(hass, entry, RoomBinary, (("window", "Fensterpause"), ("fault", "Störung")))
 
 class RoomBinary(RoomEntity,BinarySensorEntity):
     def __init__(self,m,e,r,k,n):

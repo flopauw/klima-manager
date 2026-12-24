@@ -1,3 +1,8 @@
+# Unveröffentlicht
+
+- Beobachtungsräume ohne Heizfunktion, optionale Luftfeuchte- und Vorlaufwerte sowie Zuordnungen für Etagen, Anlagen und Heizkreise im Admin-Panel. Vorhandene Heizräume benötigen keine Migration.
+- Beim Wechsel zum Beobachtungsraum werden überflüssige Heizentitäten entfernt. Vorher deren individuelle Einstellungen sichern.
+
 # Klima Manager 1.0.2
 
 - Der Sensor „Nächste Heizphase“ verwendet wieder den aktuellen Anwesenheitsstatus und zeigt denselben Phasenwechsel wie eine neue manuelle Temperatureinstellung. Behebt den Fehler beim Aktualisieren des Sensors in 1.0.1.

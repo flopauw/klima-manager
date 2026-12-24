@@ -4,6 +4,16 @@ from copy import deepcopy
 from .model import validate_config
 from .preview import preview
 from .history import PreviewHistory
+from .topology import measurement_roles
+
+
+def heating_settings(config):
+    """Exclude optional read-only fields when deciding whether to wake control."""
+    metadata = {"floor_id", "circuit_ids", "humidity_sensor", "kind", "name"}
+    rooms = [{k: v for k, v in room.items() if k not in metadata}
+             for room in config["rooms"] if room.get("kind") != "observation"]
+    return rooms, config["rules"], config.get("vacation")
+
 
 class HeatingManager:
     def __init__(self, store, config, *, state_for=lambda _: None):
@@ -21,6 +31,13 @@ class HeatingManager:
         candidate = deepcopy(config)
         validate_config(candidate)
         async with self._lock:
+            if getattr(getattr(self, "control", None), "active", False):
+                def roles(config):
+                    return {r["id"]: r.get("kind", "heating") for r in config["rooms"]}
+                before, after = roles(self._config), roles(candidate)
+                if (any(before[k] != after[k] for k in before.keys() & after.keys())
+                        or not any(v == "heating" for v in after.values())):
+                    raise ValueError("Vor einem Raumtypwechsel bitte die Steuerung beenden.")
             await self._store.async_save(candidate)
             self._config = candidate
             if self.journal:
@@ -39,6 +56,8 @@ class HeatingManager:
             room = next((r for r in candidate["rooms"] if r["id"] == room_id), None)
             if room is None:
                 raise ValueError("Room not found")
+            if room.get("kind") == "observation":
+                raise ValueError("Observation rooms cannot be controlled")
             if kind == "auto":
                 room.pop("hold", None)
             else:
@@ -48,8 +67,18 @@ class HeatingManager:
             self._config = candidate
         return self.configuration()
 
-    def referenced_entities(self):
+    def control_entities(self):
         ids = set()
+        for room in self._config["rooms"]:
+            if room.get("kind") != "observation":
+                ids.update(room.get("contacts", []))
+                ids.update(room.get("persons", []))
+                if room.get("sensor"):
+                    ids.add(room["sensor"])
+        return ids
+
+    def referenced_entities(self):
+        ids = set(measurement_roles(self._config))
         for room in self._config["rooms"]:
             for key in ("thermostats", "contacts", "persons"):
                 ids.update(room.get(key, []))

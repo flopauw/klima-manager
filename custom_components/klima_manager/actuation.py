@@ -7,7 +7,7 @@ def numeric(value):
 
 def check_takeover(result):
     """Validate all rooms before any takeover commands, including partial plans."""
-    if not result["rooms"]:
+    if not any(r.get("mode") != "observation" for r in result["rooms"].values()):
         raise ValueError("No rooms")
     # These notices still leave a usable target. Unknown warnings fail closed.
     advisory = {"frost_protection", "internal_sensor_stale"}
@@ -27,6 +27,8 @@ def plan_room(room, decision, devices, frost=7, *, regulation=None, now=0, advan
     External readings can provide bounded setpoint compensation.
     Frost protection is a proposed room-level safeguard, not a hardware guarantee.
     """
+    if room.get("kind") == "observation":
+        return {"commands": [], "warnings": []}
     actual=decision.get("actual_temperature")
     mode=decision.get("mode")
     target=decision.get("temperature")

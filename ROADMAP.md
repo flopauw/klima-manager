@@ -1,6 +1,6 @@
 # Vorgeschlagene Etappen für den Klima Manager
 
-Der [Planungsentwurf](PROJECT.md) beschreibt Ziele, Anwendungsfälle und Abnahmekriterien. Die Reihenfolge folgt den Abhängigkeiten. Termine und Versionsnummern sind offen. Keine Etappe ist zur Implementierung freigegeben.
+Der [Planungsentwurf](PROJECT.md) beschreibt Ziele, Anwendungsfälle und Abnahmekriterien. Die Reihenfolge folgt den Abhängigkeiten. Termine und Versionsnummern sind offen. Freigegeben ist ausschließlich Etappe 1 ohne neue Gerätebefehle. Den Entwicklungsstand beschreibt [STATUS.md](STATUS.md).
 
 | Etappe | Ergebnis | Voraussetzung und Nachweis |
 |---|---|---|
@@ -23,7 +23,7 @@ Pfade beziehen sich auf [die Integration](custom_components/klima_manager/). Die
 
 ## Entscheidungen vor der jeweiligen Etappe
 
-- Vor 1 den vorgeschlagenen Raumtyp ohne Heizthermostat und die Zuordnung mehrerer Heizkreise zu Etagen abstimmen.
+- Für 1 bestätigt sind Beobachtungsräume ohne Thermostat sowie mehrere Heizkreise je Etage und mehrere Etagen je Heizkreis über die Raumzuordnungen.
 - Vor 2b die Temperaturquelle, den Grenzfall 2 °C, den Filter für die relative Außenfeuchte sowie Wiederholung und Wartezeit der Referenz bestätigen.
 - Vor 3 die schematische Startansicht und die mobile Anordnung anhand des Artikels abstimmen. Ergänzende Videoszenen können den Entwurf präzisieren.
 - Vor 4 für jedes konkrete Modell den verfügbaren HA-Eingang, Eigentümer der Regelung, zulässige Grenzen, Zeitvorgaben und Rückfallverhalten belegen. Ohne geeignetes Profil bleibt der Schreibzugriff gesperrt.

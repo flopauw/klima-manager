@@ -6,7 +6,13 @@ from .operating import next_boundary
 from homeassistant.util import dt as dt_util
 
 async def async_setup_entry(hass,entry,async_add_entities):
-    await setup_rooms(hass,entry,async_add_entities,lambda m,e,r:[RoomSensor(m,e,r,k,n) for k,n in [("actual","Isttemperatur"),("target","Solltemperatur"),("reason","Regelungsgrund"),("next","Nächste Heizphase"),("compensation","Temperaturkompensation")]])
+    actual = (("actual", "Isttemperatur"),)
+    await setup_rooms(hass, entry, RoomSensor, actual + (
+        ("target", "Solltemperatur"),
+        ("reason", "Regelungsgrund"),
+        ("next", "Nächste Heizphase"),
+        ("compensation", "Temperaturkompensation"),
+    ), observation=actual)
 
 class RoomSensor(RoomEntity,SensorEntity):
     def __init__(self,m,e,r,k,n):

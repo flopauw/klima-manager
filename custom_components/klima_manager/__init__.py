@@ -62,7 +62,7 @@ async def async_setup_entry(hass, entry):
         entity=event.data.get("entity_id")
         # Climate state feedback is handled by the periodic safety pass,
         # avoiding command feedback loops.
-        if entity in runtime.legacy or (entity and not entity.startswith("climate.") and entity in runtime.manager.referenced_entities()):
+        if entity in runtime.legacy or (entity and not entity.startswith("climate.") and entity in runtime.manager.control_entities()):
             runtime.request_tick()
     entry.async_on_unload(hass.bus.async_listen(EVENT_STATE_CHANGED, changed))
     entry.runtime_data.publish_entities=lambda:publish(hass,entry)

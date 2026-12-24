@@ -27,7 +27,7 @@ class HeatingManagerPanel extends HTMLElement {
         legacy.push(...ids.split(",").map(id=>id.trim()).filter(Boolean));
       }
       const message=active
-        ? "Jetzt die Thermostate aller gespeicherten Räume steuern? " +
+        ? "Jetzt die Thermostate aller gespeicherten Heizräume steuern? " +
           (legacy.length?"Diese Regeln werden gestoppt: "+legacy.join(", "):"Andere Regeln bleiben aktiv. Prüfe, dass sie nicht dieselben Thermostate steuern.")
         : "Steuerung beenden und übernommene Regeln wiederherstellen? Die letzten Thermostatwerte bleiben bis zur nächsten Änderung bestehen.";
       if(!confirm(message))return;
@@ -37,20 +37,251 @@ class HeatingManagerPanel extends HTMLElement {
     }catch(e){this.error=e.message||String(e);}
     finally{this.busy=false;this.render();}
   }
-  async refreshLive(){if(!this.isConnected||!this.config||this.tab!=="overview"||this.busy||this.dirty||this.editor||this.refreshing)return;this.refreshing=true;try{const preview=await this.call("preview");if(!this.isConnected||this.tab!=="overview"||this.busy||this.dirty||this.editor)return;const changed=this.controlError!==preview.control_error||JSON.stringify(this.results)!==JSON.stringify(preview.rooms)||JSON.stringify(this.alerts)!==JSON.stringify(preview.alerts||[])||this.live!==(preview.preview_only===false);this.results=preview.rooms;this.alerts=preview.alerts||[];this.controlError=preview.control_error;this.live=preview.preview_only===false;this.lastRefresh=new Date();if(changed||this.liveError){this.liveError=false;this.render();}const stamp=this.shadowRoot.querySelector(".live-stamp");if(stamp)stamp.textContent="Live · "+this.lastRefresh.toLocaleTimeString("de-DE");}catch(e){this.liveError=true;const stamp=this.shadowRoot.querySelector(".live-stamp");if(stamp)stamp.textContent="Verbindung unterbrochen · Messwerte möglicherweise veraltet";}finally{this.refreshing=false;}}
-  async refreshDevices(){const seq=++this.deviceRefresh;try{const devices=await this.call("devices");if(seq!==this.deviceRefresh)return;this.devices=devices;if(this.tab==="rooms")this.render();}catch(e){this.error="Geräteliste konnte nicht aktualisiert werden: "+(e.message||String(e));this.render();}}
+  applyPreview(preview){
+    this.results=preview.rooms;
+    this.alerts=preview.alerts||[];
+    this.topology=preview.topology;
+    this.controlError=preview.control_error;
+    this.live=preview.preview_only===false;
+  }
+  async refreshLive(){
+    if(!this.isConnected||!this.config||this.tab!=="overview"||this.busy||this.dirty||this.editor||this.refreshing)return;
+    this.refreshing=true;
+    try{
+      const preview=await this.call("preview");
+      if(!this.isConnected||this.tab!=="overview"||this.busy||this.dirty||this.editor)return;
+      const changed=this.controlError!==preview.control_error ||
+        JSON.stringify(this.results)!==JSON.stringify(preview.rooms) ||
+        JSON.stringify(this.alerts)!==JSON.stringify(preview.alerts||[]) ||
+        JSON.stringify(this.topology)!==JSON.stringify(preview.topology) ||
+        this.live!==(preview.preview_only===false);
+      this.applyPreview(preview);
+      this.lastRefresh=new Date();
+      if(changed||this.liveError){
+        this.liveError=false;
+        this.render();
+      }
+      const stamp=this.shadowRoot.querySelector(".live-stamp");
+      if(stamp)stamp.textContent="Live · "+this.lastRefresh.toLocaleTimeString("de-DE");
+    }catch(e){
+      this.liveError=true;
+      const stamp=this.shadowRoot.querySelector(".live-stamp");
+      if(stamp)stamp.textContent="Verbindung unterbrochen · Messwerte möglicherweise veraltet";
+    }finally{
+      this.refreshing=false;
+    }
+  }
+  async refreshDevices(){const seq=++this.deviceRefresh;try{const devices=await this.call("devices");if(seq!==this.deviceRefresh)return;this.devices=devices;if(this.tab==="rooms"||this.tab==="topology")this.render();}catch(e){this.error="Geräteliste konnte nicht aktualisiert werden: "+(e.message||String(e));this.render();}}
   call(type, args={}) {return this._hass.callWS({type:"klima_manager/"+type,...args});}
-  async load(){this.busy=true;this.render();try{const [config,devices,preview]=await Promise.all([this.call("config/get"),this.call("devices"),this.call("preview")]);this.config=config;this.devices=devices;this.controlError=preview.control_error;this.live=preview.preview_only===false;this.results=preview.rooms;this.alerts=preview.alerts||[];this.dirty=false;this.error="";}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
-  async save(){this.busy=true;this.render();try{this.config=await this.call("config/save",{config:this.config});this.dirty=false;const preview=await this.call("preview");this.controlError=preview.control_error;this.live=preview.preview_only===false;this.results=preview.rooms;this.alerts=preview.alerts||[];this.error="";}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
+  async load(){this.busy=true;this.render();try{const [config,devices,preview]=await Promise.all([this.call("config/get"),this.call("devices"),this.call("preview")]);this.config=config;this.devices=devices;this.applyPreview(preview);this.dirty=false;this.error="";}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
+  async save(){this.busy=true;this.render();try{this.config=await this.call("config/save",{config:this.config});this.dirty=false;this.applyPreview(await this.call("preview"));this.error="";}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
   el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;}
   button(label,fn){const b=this.el("button",label);b.disabled=this.busy;b.onclick=fn;return b;}
   edit(fn){fn();this.dirty=true;this.render();}
   field(label,value,onchange,type="text"){const l=this.el("label",label);const i=this.el("input");i.type=type;i.value=value??"";if(type==="number"){i.min=5;i.max=30;i.step=.5;}i.onchange=()=>{onchange(type==="number"?Number(i.value):i.value);this.dirty=true;this.render();};l.append(i);return l;}
+  selectField(label,options,value,onchange){
+    const field=this.el("label",label),select=this.el("select");
+    for(const {id,name} of options){
+      const option=this.el("option",name);
+      option.value=id;
+      select.append(option);
+    }
+    select.value=value;
+    select.onchange=()=>onchange(select.value);
+    field.append(select);
+    return field;
+  }
   checks(label,options,selected,onchange){const group=this.el("fieldset");group.append(this.el("legend",label));for(const o of options){const l=this.el("label",undefined,"check");const i=this.el("input");i.type="checkbox";i.checked=selected.includes(o.id);i.onchange=()=>this.edit(()=>onchange(i.checked?[...selected,o.id]:selected.filter(x=>x!==o.id)));l.append(i,this.el("span",o.name));group.append(l);}return group;}
-  choices(domain,selected=[]){const a=this.devices.filter(d=>d.domain===domain).map(d=>({id:d.entity_id,name:d.name+(d.available?"":" (nicht erreichbar)")}));for(const id of selected)if(!a.some(x=>x.id===id))a.push({id,name:id+" (nicht gefunden)"});return a;}
+  choices(domain,selected=[],measurement){const a=this.devices.filter(d=>d.domain===domain&&(!measurement||(d.measurement??"temperature")===measurement)).map(d=>({id:d.entity_id,name:d.name+(d.available?"":" (nicht erreichbar)")}));for(const id of selected)if(!a.some(x=>x.id===id))a.push({id,name:id+" (nicht gefunden)"});return a;}
   card(title){const c=this.el("section");c.append(this.el("h2",title));return c;}
-  id(){return "r_"+crypto.randomUUID().replaceAll("-","");}
-  async hold(room,kind,value,minutes,override){if(this.dirty){this.error="Bitte zuerst Änderungen speichern.";this.render();return;}this.busy=true;this.render();try{this.config=await this.call("hold/set",{room_id:room.id,kind,...(kind==="auto"?{}:{temperature:value,minutes,override})});const preview=await this.call("preview");this.controlError=preview.control_error;this.live=preview.preview_only===false;this.results=preview.rooms;this.alerts=preview.alerts||[];this.error="";this.notice=kind==="auto"?this.live?"Automatik wieder aktiv.":"Automatik wieder aktiv (Testbetrieb).":this.live?"Wunschtemperatur gespeichert.":"Wunschtemperatur gespeichert – nur Testbetrieb, Heizkörper unverändert.";this.editor=null;}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
+  id(prefix="r"){
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    const suffix=Array.from(bytes,byte=>byte.toString(16).padStart(2,"0")).join("");
+    return prefix+"_"+suffix;
+  }
+  setOptionalField(record,key,value){
+    if(value)record[key]=value;
+    else delete record[key];
+  }
+  sensorField(label,record,key,measurement,emptyLabel="Keine Quelle"){
+    const value=record[key]||"";
+    const options=this.choices("sensor",value?[value]:[],measurement);
+    return this.selectField(label,[{id:"",name:emptyLabel},...options],value,
+      selected=>this.edit(()=>this.setOptionalField(record,key,selected)));
+  }
+  ruleContacts(excludeRoom){
+    return new Set(this.config.rooms
+      .filter(room=>room!==excludeRoom&&room.kind!=="observation")
+      .flatMap(room=>room.contacts??[]));
+  }
+  setRoomKind(room,kind){
+    if(kind===(room.kind??"heating"))return;
+    if(this.live){
+      this.error="Beende zuerst die aktive Steuerung, um den Raumtyp zu ändern.";
+      this.render();
+      return;
+    }
+    if(kind==="observation"){
+      if(this.config.rules.some(rule=>rule.targets.includes(room.id))){
+        this.error="Entferne den Raum zuerst als Ziel aus den Fensterregeln.";
+        this.render();
+        return;
+      }
+      const remainingContacts=this.ruleContacts(room);
+      if(this.config.rules.some(rule=>rule.sources.some(id=>!remainingContacts.has(id)))){
+        this.error="Entferne zuerst die ausschließlich diesem Raum zugewiesenen Kontakte aus den Fensterregeln.";
+        this.render();
+        return;
+      }
+      if((room.thermostats.length||room.persons?.length||room.slots?.length||room.away_slots?.length||room.hold)&&
+        !confirm("Beim Wechsel zum Beobachtungsraum werden Heizkörperzuordnungen, Personen, Heizzeiten und Heizvorgaben entfernt. Individuelle Einstellungen gelöschter Home-Assistant-Entitäten können verloren gehen.")){
+        this.render();
+        return;
+      }
+    }
+    this.edit(()=>{
+      if(kind==="observation"){
+        room.thermostats=[];
+        for(const key of ["persons","fallback","pause_temperature","slots","away_slots","hold"])delete room[key];
+        if(this.editor?.id===room.id)this.editor=null;
+      }else{
+        Object.assign(room,{fallback:18,pause_temperature:5,persons:[],slots:[],away_slots:[]});
+      }
+      room.kind=kind;
+      this.error="";
+    });
+  }
+  renderRoom(room){
+    const observation=room.kind==="observation",card=this.card(room.name);
+    card.append(
+      this.field("Raumname",room.name,name=>room.name=name),
+      this.selectField("Raumtyp",[{id:"heating",name:"Heizraum"},{id:"observation",name:"Beobachtungsraum"}],
+        room.kind??"heating",kind=>this.setRoomKind(room,kind)),
+      this.sensorField("Temperaturfühler",room,"sensor","temperature",observation?"Kein Temperaturfühler":"Interne Thermostatmessung"),
+      this.sensorField("Luftfeuchtefühler",room,"humidity_sensor","humidity"),
+    );
+    const contacts=room.contacts??[];
+    card.append(this.checks("Fensterkontakte",this.choices("binary_sensor",contacts),contacts,ids=>room.contacts=ids));
+    const floors=this.config.floors??[],circuits=this.config.circuits??[];
+    if(floors.length||room.floor_id){
+      card.append(this.selectField("Etage",[{id:"",name:"Keine Etage"},...floors],room.floor_id??"",
+        id=>this.edit(()=>this.setOptionalField(room,"floor_id",id))));
+    }
+    if(circuits.length||room.circuit_ids?.length){
+      card.append(this.checks("Heizkreise",circuits,room.circuit_ids??[],ids=>this.setOptionalField(room,"circuit_ids",ids.length?ids:null)));
+    }
+    if(!observation){
+      const persons=room.persons??[];
+      card.append(
+        this.checks("Heizkörper",this.choices("climate",room.thermostats),room.thermostats,ids=>room.thermostats=ids),
+        this.checks("Personen",this.choices("person",persons),persons,ids=>room.persons=ids),
+        this.field("Ersatztemperatur außerhalb der Heizzeiten (°C)",room.fallback,v=>room.fallback=v,"number"),
+        this.checks("Heizpause",[{id:"off",name:"Thermostat ausschalten statt absenken"}],
+          room.pause_temperature===null?["off"]:[],values=>room.pause_temperature=values.length?null:5),
+      );
+      if(room.pause_temperature!==null){
+        card.append(this.field("Absenktemperatur (°C)",room.pause_temperature,v=>room.pause_temperature=v,"number"));
+      }
+      card.append(this.scheduleCopy(room,["slots","away_slots"]));
+    }
+    card.append(this.button("Raum entfernen",()=>{
+      if(!confirm("Raum und zugehörige Regelverweise entfernen?"))return;
+      this.edit(()=>{
+        this.config.rooms=this.config.rooms.filter(current=>current!==room);
+        const remainingContacts=this.ruleContacts();
+        this.config.rules=this.config.rules.map(rule=>({
+          ...rule,
+          targets:rule.targets.filter(id=>id!==room.id),
+          sources:rule.sources.filter(id=>remainingContacts.has(id)),
+        })).filter(rule=>rule.targets.length&&rule.sources.length);
+      });
+    }));
+    return card;
+  }
+  renderTopologySetup(main){
+    const plants=this.config.plants??[];
+    const groups=[
+      {key:"floors",title:"Etagen",label:"Etage",prefix:"etage",defaults:{},
+        isUsed:id=>this.config.rooms.some(room=>room.floor_id===id),
+        blocked:"Entferne zuerst die Etage aus den zugeordneten Räumen."},
+      {key:"plants",title:"Anlagen",label:"Anlage",prefix:"anlage",defaults:{kind:"oil",read_enabled:false},
+        isUsed:id=>this.config.circuits?.some(circuit=>circuit.plant_id===id),
+        blocked:"Entferne oder ändere zuerst die Heizkreise dieser Anlage."},
+      {key:"circuits",title:"Heizkreise",label:"Heizkreis",prefix:"kreis",defaults:{plant_id:plants[0]?.id},
+        isUsed:id=>this.config.rooms.some(room=>room.circuit_ids?.includes(id)),
+        blocked:"Entferne den Heizkreis zuerst aus den zugeordneten Räumen."},
+    ];
+    for(const {key,title,label,prefix,defaults,isUsed,blocked} of groups){
+      const card=this.card(title);
+      for(const row of this.config[key]??[]){
+        const fields=this.el("fieldset");
+        fields.append(this.el("legend",row.name),this.field("Name",row.name,name=>row.name=name));
+        if(key==="plants"){
+          fields.append(
+            this.selectField("Anlagentyp",[{id:"oil",name:"Ölheizung"},{id:"heat_pump",name:"Wärmepumpe"}],
+              row.kind,kind=>this.edit(()=>row.kind=kind)),
+            this.checks("Lesefreigabe",[{id:"read",name:"Anlagensensor in der Vorschau lesen"}],
+              row.read_enabled?["read"]:[],values=>row.read_enabled=values.length>0),
+            this.sensorField("Vorlauffühler",row,"flow_sensor","temperature"),
+          );
+        }
+        if(key==="circuits"){
+          fields.append(this.selectField("Anlage",plants,row.plant_id,id=>this.edit(()=>row.plant_id=id)));
+        }
+        fields.append(this.button("Entfernen",()=>{
+          if(isUsed(row.id)){
+            this.error=blocked;
+            this.render();
+            return;
+          }
+          this.edit(()=>{
+            this.config[key]=this.config[key].filter(item=>item!==row);
+            this.error="";
+          });
+        }));
+        card.append(fields);
+      }
+      const add=this.button("+ "+label+" hinzufügen",()=>this.edit(()=>{
+        (this.config[key]??=[]).push({id:this.id(prefix),name:label,...defaults});
+      }));
+      if(key==="circuits"&&!plants.length){
+        add.disabled=true;
+        card.append(this.el("p","Lege zuerst eine Anlage an."));
+      }
+      card.append(add);
+      main.append(card);
+    }
+  }
+  renderTopologyPreview(main){
+    const {floors={},circuits={},sources={}}=this.topology??{};
+    const groups=[["Etagen",floors,this.config.floors],["Heizkreise",circuits,this.config.circuits]];
+    const card=this.card("Zuordnungen und Quellen");
+    for(const [label,memberships,items] of groups){
+      const entries=Object.entries(memberships);
+      if(!entries.length)continue;
+      const list=this.el("ul");
+      for(const [id,roomIds] of entries){
+        const item=items?.find(candidate=>candidate.id===id);
+        const plant=this.config.plants?.find(candidate=>candidate.id===item?.plant_id);
+        const names=roomIds.map(roomId=>this.config.rooms.find(room=>room.id===roomId)?.name??roomId);
+        const name=(item?.name??id)+(plant?" ("+plant.name+")":"");
+        list.append(this.el("li",name+" · "+(names.join(", ")||"Keine Räume")));
+      }
+      card.append(this.el("h3",label),list);
+    }
+    const readings=Object.entries(sources);
+    if(readings.length){
+      const list=this.el("ul");
+      for(const [id,{value,unit}] of readings){
+        const name=this.devices.find(device=>device.entity_id===id)?.name??id;
+        const reading=Number.isFinite(value)?value.toLocaleString("de-DE")+(unit?" "+unit:""):"–";
+        list.append(this.el("li",name+" · "+reading));
+      }
+      card.append(this.el("h3","Messwerte"),list);
+    }
+    if(card.children.length>1)main.append(card);
+  }
+  async hold(room,kind,value,minutes,override){if(room.kind==="observation")return;if(this.dirty){this.error="Bitte zuerst Änderungen speichern.";this.render();return;}this.busy=true;this.render();try{this.config=await this.call("hold/set",{room_id:room.id,kind,...(kind==="auto"?{}:{temperature:value,minutes,override})});this.applyPreview(await this.call("preview"));this.error="";this.notice=kind==="auto"?this.live?"Automatik wieder aktiv.":"Automatik wieder aktiv (Testbetrieb).":this.live?"Wunschtemperatur gespeichert.":"Wunschtemperatur gespeichert – nur Testbetrieb, Heizkörper unverändert.";this.editor=null;}catch(e){this.error=e.message||String(e);}finally{this.busy=false;this.render();}}
   render(){const root=this.shadowRoot;root.replaceChildren();const style=this.el("style");style.textContent=`
     :host{display:block;color:var(--primary-text-color);font-family:inherit;background:var(--primary-background-color);min-height:100%}main{max-width:760px;margin:auto;padding:16px 16px 80px}h1{font-size:26px;margin:12px 0}h2{font-size:19px;margin:0 0 14px}nav,.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}button,input,select{font:inherit;color:inherit}button{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:12px;padding:12px 16px;min-height:44px;cursor:pointer}button.active{background:var(--primary-color);color:var(--text-primary-color,#fff)}button:disabled{opacity:.5}section{background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:16px;padding:16px;margin:12px 0}label{display:flex;flex-direction:column;gap:6px;margin:10px 0}input,select{box-sizing:border-box;background:var(--card-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:10px;min-height:44px;width:100%}fieldset{border:1px solid var(--divider-color);border-radius:10px;margin:12px 0;padding:10px}label.check{flex-direction:row;align-items:center;min-height:40px;margin:2px 0}input[type=checkbox]{width:22px;min-height:22px;flex-shrink:0}small{color:var(--secondary-text-color)}.notice{padding:12px;border-left:4px solid var(--warning-color,#e4a11b);background:var(--secondary-background-color)}.temp{font-size:32px;font-weight:600}.slot{border-top:1px solid var(--divider-color);margin:12px 0;padding-top:8px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
     *{box-sizing:border-box}main{overflow-wrap:anywhere}nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}nav button{padding:10px 4px;font-size:14px}.readings{display:grid;grid-template-columns:1fr 1fr;gap:12px}.temp{font-size:clamp(23px,6vw,32px);white-space:nowrap}.room-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.room-actions button{padding:10px 5px}.editor{border-top:1px solid var(--divider-color);padding-top:12px;margin-top:12px}.stepper{display:flex;align-items:center;justify-content:space-between;gap:8px}.stepper button{font-size:28px;min-width:54px}.stepper strong{font-size:30px;font-variant-numeric:tabular-nums}.success{padding:12px;border-left:4px solid var(--success-color,#399568);background:var(--secondary-background-color)}.status{font-weight:600;margin:8px 0}details{margin-top:12px;color:var(--secondary-text-color)}[hidden]{display:none!important}@media(max-width:420px){main{padding:10px 10px 80px}section{padding:12px}nav button{font-size:12px}input,select{font-size:16px}}
@@ -63,16 +294,22 @@ class HeatingManagerPanel extends HTMLElement {
   }
   if(this.error)main.append(this.el("p",this.error,"notice"));if(this.notice){const n=this.el("p",this.notice,"success");n.setAttribute("role","status");main.append(n);}
   if(!this.config){main.append(this.button(this.busy?"Lädt …":"Erneut laden",()=>this.load()));return;}
-  const nav=this.el("nav");for(const [id,name] of [["overview","Übersicht"],["rooms","Räume"],["schedule","Heizzeiten"],["rules","Fensterregeln"],["vacation","Urlaub"],["history","Verlauf"],["analysis","Analyse & Export"]]){const b=this.button(name,()=>{this.tab=id;this.render();if(id==="rooms")this.refreshDevices();});if(this.tab===id)b.className="active";nav.append(b);}main.append(nav);
+  const nav=this.el("nav");for(const [id,name] of [["overview","Übersicht"],["rooms","Räume"],["topology","Zuordnungen"],["schedule","Heizzeiten"],["rules","Fensterregeln"],["vacation","Urlaub"],["history","Verlauf"],["analysis","Analyse & Export"]]){const b=this.button(name,()=>{this.tab=id;this.render();if(id==="rooms"||id==="topology")this.refreshDevices();});if(this.tab===id)b.className="active";nav.append(b);}main.append(nav);
   const actions=this.el("div",undefined,"actions");const save=this.button(this.busy?"Speichert …":"Änderungen speichern",()=>this.save());save.disabled=this.busy||!this.dirty;actions.append(save,this.button("Neu laden",()=>{if(!this.dirty||confirm("Ungespeicherte Änderungen verwerfen?"))this.load();}));if(this.tab!=="overview"||this.dirty)main.append(actions);else main.append(this.button("Aktualisieren",()=>this.load()),this.el("small",this.liveError?"Verbindung unterbrochen · Messwerte möglicherweise veraltet":this.lastRefresh?"Live · "+this.lastRefresh.toLocaleTimeString("de-DE"):"Live-Aktualisierung aktiv","live-stamp"));if(this.dirty)main.append(this.el("small","Ungespeicherte Änderungen – Vorschau zeigt zuletzt gespeicherte Einstellungen."));
   if(this.tab==="overview"){
     const toggle=this.button(this.live?"Steuerung beenden":"Steuerung aktivieren",()=>this.toggleControl());
-    toggle.disabled=this.busy||this.dirty||(!this.live&&!this.config.rooms.length);
+    toggle.disabled=this.busy||this.dirty||(!this.live&&!this.config.rooms.some(room=>room.kind!=="observation"));
     main.append(toggle);
+    this.renderTopologyPreview(main);
     for(const a of this.alerts||[])main.append(this.el("p","Fenster seit mindestens 30 Minuten geöffnet: "+(this.devices.find(d=>d.entity_id===a.entity_id)?.name||a.entity_id),"notice"));
     if(!this.config.rooms.length)main.append(this.el("p","Noch keine Räume eingerichtet. Öffne den Bereich Räume."));
     for(const r of this.config.rooms){
       const c=this.card(r.name),p=this.results[r.id],fmt=v=>Number.isFinite(v)?v.toLocaleString("de-DE",{minimumFractionDigits:1,maximumFractionDigits:1})+" °C":"–";
+      if(r.kind==="observation"||p?.mode==="observation"){
+        c.append(this.el("p","Beobachtungsraum","status"),this.el("small","Isttemperatur"),this.el("div",fmt(p?.actual_temperature),"temp"));
+        main.append(c);
+        continue;
+      }
       const grid=this.el("div",undefined,"readings");
       for(const [label,value] of [["Isttemperatur",fmt(p?.actual_temperature)],[this.live?"Raumsoll":"Raumsoll (Test)",p?.mode==="off"?"Aus":fmt(p?.temperature)]]){const cell=this.el("div");cell.append(this.el("small",label),this.el("div",value,"temp"));grid.append(cell);}c.append(grid);
       const reason=({window:"Lüftungspause",schedule:"Automatik",fallback:"Grundtemperatur",manual:"Manuell",vacation:"Urlaub",confirmed_override:"Fensterübersteuerung"})[p?.reason]||"–";
@@ -134,11 +371,23 @@ class HeatingManagerPanel extends HTMLElement {
     const download=this.button("ZIP herunterladen",async()=>{if(this.analysisBusy)return;this.analysisBusy=true;download.disabled=true;download.textContent="Export wird erstellt …";try{const data=await this.call("analysis/export",{days:Number(sel.value),profile:profile.value,pseudonymize:privacyCheck.checked,include_presence:check.checked,extras:input.value.split(",").map(x=>x.trim()).filter(Boolean)});const blob=new Blob([Uint8Array.from(atob(data.zip_base64),x=>x.charCodeAt(0))],{type:"application/zip"}),url=URL.createObjectURL(blob),a=this.el("a");a.href=url;a.download="Heizungsanalyse-"+new Date().toISOString().slice(0,10)+".zip";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent="Export erstellt: "+(data.coverage?.state_records||0)+" historische Zustände.";}catch(e){status.textContent="Export fehlgeschlagen: "+(e.message||String(e));}finally{this.analysisBusy=false;download.disabled=false;download.textContent="ZIP herunterladen";}});
     const status=this.el("p","");c.append(download,status);main.append(c);
   }
-  if(this.tab==="history"){main.append(this.el("p","Testverlauf: Messwerte werden alle fünf Minuten sowie bei Vorschauabfragen gesammelt und beim Neustart gelöscht."));for(const r of this.config.rooms){const c=this.card(r.name);c.append(this.button("Verlauf laden",async()=>{try{const data=await this.call("history",{room_id:r.id});const old=c.querySelector(".chart");if(old)old.remove();const wrap=this.el("div",undefined,"chart");if(!data.length){wrap.append(this.el("p","Noch keine Daten."));c.append(wrap);return;}const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 320 150");svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label","Verlauf von Ist- und Solltemperatur");const vals=data.flatMap(p=>[p.actual,p.target]).filter(Number.isFinite);const min=Math.min(5,...vals),max=Math.max(30,...vals);const first=Date.parse(data[0].time),last=Date.parse(data.at(-1).time);const x=p=>20+280*(Date.parse(p.time)-first)/Math.max(1,last-first),y=v=>130-110*(v-min)/(max-min);for(const [key,color] of [["actual","#3b82c4"],["target","#e18b37"]]){let prev=null;for(const p of data){if(!Number.isFinite(p[key])){prev=null;continue;}const dot=document.createElementNS(ns,"circle");dot.setAttribute("cx",x(p));dot.setAttribute("cy",y(p[key]));dot.setAttribute("r",2);dot.setAttribute("fill",color);svg.append(dot);if(prev){const line=document.createElementNS(ns,"line");for(const [k,v] of Object.entries({x1:x(prev),y1:y(prev[key]),x2:x(p),y2:y(p[key]),stroke:color,"stroke-width":2}))line.setAttribute(k,v);svg.append(line);}prev=p;}}wrap.append(svg,this.el("p","Blau: Isttemperatur · Orange: Solltemperatur"),this.el("small",data.length+" Messpunkte"));c.append(wrap);}catch(e){this.error=e.message||String(e);this.render();}}));main.append(c);}return;}
+  if(this.tab==="history"){main.append(this.el("p","Testverlauf: Messwerte werden alle fünf Minuten sowie bei Vorschauabfragen gesammelt und beim Neustart gelöscht."));for(const r of this.config.rooms){const c=this.card(r.name);c.append(this.button("Verlauf laden",async()=>{try{const data=await this.call("history",{room_id:r.id});const old=c.querySelector(".chart");if(old)old.remove();const wrap=this.el("div",undefined,"chart");if(!data.length){wrap.append(this.el("p","Noch keine Daten."));c.append(wrap);return;}const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg"),observation=r.kind==="observation";svg.setAttribute("viewBox","0 0 320 150");svg.setAttribute("width","100%");svg.setAttribute("role","img");svg.setAttribute("aria-label",observation?"Verlauf der Isttemperatur":"Verlauf von Ist- und Solltemperatur");const vals=data.flatMap(p=>observation?[p.actual]:[p.actual,p.target]).filter(Number.isFinite);const min=Math.min(5,...vals),max=Math.max(30,...vals);const first=Date.parse(data[0].time),last=Date.parse(data.at(-1).time);const x=p=>20+280*(Date.parse(p.time)-first)/Math.max(1,last-first),y=v=>130-110*(v-min)/(max-min);for(const [key,color] of (observation?[["actual","#3b82c4"]]:[["actual","#3b82c4"],["target","#e18b37"]])){let prev=null;for(const p of data){if(!Number.isFinite(p[key])){prev=null;continue;}const dot=document.createElementNS(ns,"circle");dot.setAttribute("cx",x(p));dot.setAttribute("cy",y(p[key]));dot.setAttribute("r",2);dot.setAttribute("fill",color);svg.append(dot);if(prev){const line=document.createElementNS(ns,"line");for(const [k,v] of Object.entries({x1:x(prev),y1:y(prev[key]),x2:x(p),y2:y(p[key]),stroke:color,"stroke-width":2}))line.setAttribute(k,v);svg.append(line);}prev=p;}}wrap.append(svg,this.el("p",observation?"Blau: Isttemperatur":"Blau: Isttemperatur · Orange: Solltemperatur"),this.el("small",data.length+" Messpunkte"));c.append(wrap);}catch(e){this.error=e.message||String(e);this.render();}}));main.append(c);}return;}
   if(this.tab==="vacation"){const c=this.card("Urlaub für das gesamte Haus");const v=this.config.vacation;if(!v){c.append(this.button("Urlaub planen",()=>this.edit(()=>{const d=new Date();const day=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");this.config.vacation={start:day,end:day,temperature:16};})));}else{c.append(this.field("Startdatum",v.start,x=>v.start=x,"date"),this.field("Enddatum (einschließlich)",v.end,x=>v.end=x,"date"),this.field("Temperatur (°C)",v.temperature,x=>v.temperature=x,"number"),this.button("Urlaub entfernen",()=>this.edit(()=>delete this.config.vacation)));}main.append(c);return;}
-  if(this.tab==="rooms"){const tools=this.el("div",undefined,"actions");tools.append(this.button("Geräte und Sensoren aktualisieren",()=>this.refreshDevices()));tools.append(this.button("Konfiguration exportieren",()=>{const blob=new Blob([JSON.stringify(this.config,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=this.el("a");a.href=url;a.download="klima-manager-config.json";a.click();URL.revokeObjectURL(url);}),this.button("Konfiguration importieren",()=>{const input=this.el("input");input.type="file";input.accept=".json,application/json";input.onchange=async()=>{try{const file=input.files[0];if(!file)return;if(file.size>1000000)throw Error("Datei zu groß");const c=JSON.parse(await file.text());if(!Array.isArray(c.rooms)||!Array.isArray(c.rules))throw Error("Ungültige Konfiguration");if(!confirm("Lokalen Entwurf durch importierte Konfiguration ersetzen? Änderungen werden erst beim Speichern übernommen."))return;this.edit(()=>this.config=c);}catch(e){this.error=e.message||String(e);this.render();}};input.click();}));main.append(tools);main.append(this.button("+ Raum hinzufügen",()=>this.edit(()=>this.config.rooms.push({id:this.id(),name:"Neuer Raum",thermostats:[],contacts:[],sensor:null,persons:[],fallback:18,pause_temperature:5,slots:[],away_slots:[]}))));for(const r of this.config.rooms){const c=this.card(r.name);c.append(this.field("Raumname",r.name,v=>r.name=v),this.checks("Heizkörper",this.choices("climate",r.thermostats),r.thermostats,v=>r.thermostats=v),this.checks("Fensterkontakte",this.choices("binary_sensor",r.contacts),r.contacts,v=>r.contacts=v),this.checks("Personen",this.choices("person",r.persons),r.persons,v=>r.persons=v));const l=this.el("label","Temperaturfühler");const s=this.el("select");for(const o of [{id:"",name:"Interne Thermostatmessung"},...this.choices("sensor",r.sensor?[r.sensor]:[])]){const opt=this.el("option",o.name);opt.value=o.id;s.append(opt);}s.value=r.sensor||"";s.onchange=()=>this.edit(()=>r.sensor=s.value||null);l.append(s);c.append(l,this.field("Ersatztemperatur außerhalb der Heizzeiten (°C)",r.fallback,v=>r.fallback=v,"number"));c.append(this.checks("Heizpause",[{id:"off",name:"Thermostat ausschalten statt absenken"}],r.pause_temperature===null?["off"]:[],v=>r.pause_temperature=v.length?null:5));if(r.pause_temperature!==null)c.append(this.field("Absenktemperatur (°C)",r.pause_temperature,v=>r.pause_temperature=v,"number"));c.append(this.scheduleCopy(r,["slots","away_slots"]));c.append(this.button("Raum entfernen",()=>{if(confirm("Raum und zugehörige Regelverweise entfernen?"))this.edit(()=>{this.config.rooms=this.config.rooms.filter(x=>x!==r);const contacts=new Set(this.config.rooms.flatMap(x=>x.contacts));this.config.rules=this.config.rules.map(x=>({...x,targets:x.targets.filter(id=>id!==r.id),sources:x.sources.filter(id=>contacts.has(id))})).filter(x=>x.targets.length&&x.sources.length);});}));main.append(c);}return;}
+  if(this.tab==="rooms"){const tools=this.el("div",undefined,"actions");tools.append(this.button("Geräte und Sensoren aktualisieren",()=>this.refreshDevices()));tools.append(this.button("Konfiguration exportieren",()=>{const blob=new Blob([JSON.stringify(this.config,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=this.el("a");a.href=url;a.download="klima-manager-config.json";a.click();URL.revokeObjectURL(url);}),this.button("Konfiguration importieren",()=>{const input=this.el("input");input.type="file";input.accept=".json,application/json";input.onchange=async()=>{try{const file=input.files[0];if(!file)return;if(file.size>1000000)throw Error("Datei zu groß");const c=JSON.parse(await file.text());if(!Array.isArray(c.rooms)||!Array.isArray(c.rules))throw Error("Ungültige Konfiguration");if(!confirm("Lokalen Entwurf durch importierte Konfiguration ersetzen? Änderungen werden erst beim Speichern übernommen."))return;this.edit(()=>this.config=c);}catch(e){this.error=e.message||String(e);this.render();}};input.click();}));main.append(tools);
+    const add=this.el("div",undefined,"actions");
+    add.append(this.button("+ Raum hinzufügen",()=>this.edit(()=>this.config.rooms.push({
+      id:this.id(),name:"Neuer Raum",kind:"heating",thermostats:[],contacts:[],sensor:null,
+      persons:[],fallback:18,pause_temperature:5,slots:[],away_slots:[],
+    }))),this.button("+ Beobachtungsraum hinzufügen",()=>this.edit(()=>this.config.rooms.push({
+      id:this.id(),name:"Neuer Beobachtungsraum",kind:"observation",thermostats:[],contacts:[],
+    }))));
+    main.append(add);
+    for(const room of this.config.rooms)main.append(this.renderRoom(room));
+    return;
+  }
+  if(this.tab==="topology"){this.renderTopologySetup(main);return;}
   if(this.tab==="schedule"){this.renderSchedule(main);return;}
-  if(this.tab==="rules"){main.append(this.el("p","Sobald eines der ausgewählten Fenster offen ist, pausieren die ausgewählten Räume. Erst wenn alle relevanten Fenster geschlossen sind, wird der aktuelle Zeitplan wieder freigegeben."));main.append(this.button("+ Fensterregel",()=>this.edit(()=>this.config.rules.push({id:this.id(),sources:[],targets:[]}))));const sources=[...new Set(this.config.rooms.flatMap(r=>r.contacts))].map(id=>({id,name:this.devices.find(d=>d.entity_id===id)?.name||id}));for(const r of this.config.rules){const c=this.card("Fensterregel");c.append(this.checks("Überwachte Fenster (nicht ausgewählte werden ignoriert)",sources,r.sources,v=>r.sources=v),this.checks("Betroffene Räume",this.config.rooms.map(x=>({id:x.id,name:x.name})),r.targets,v=>r.targets=v),this.button("Regel entfernen",()=>this.edit(()=>this.config.rules=this.config.rules.filter(x=>x!==r))));main.append(c);}}
+  if(this.tab==="rules"){main.append(this.el("p","Sobald eines der ausgewählten Fenster offen ist, pausieren die ausgewählten Räume. Erst wenn alle relevanten Fenster geschlossen sind, wird der aktuelle Zeitplan wieder freigegeben."));main.append(this.button("+ Fensterregel",()=>this.edit(()=>this.config.rules.push({id:this.id(),sources:[],targets:[]}))));const sources=[...this.ruleContacts()].map(id=>({id,name:this.devices.find(d=>d.entity_id===id)?.name||id}));for(const r of this.config.rules){const c=this.card("Fensterregel");c.append(this.checks("Überwachte Fenster (nicht ausgewählte werden ignoriert)",sources,r.sources,v=>r.sources=v),this.checks("Betroffene Räume",this.config.rooms.filter(x=>x.kind!=="observation"),r.targets,v=>r.targets=v),this.button("Regel entfernen",()=>this.edit(()=>this.config.rules=this.config.rules.filter(x=>x!==r))));main.append(c);}}
   }
 }
 if(!customElements.get("klima-manager-panel"))customElements.define("klima-manager-panel",HeatingManagerPanel);

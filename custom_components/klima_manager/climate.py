@@ -6,7 +6,7 @@ from homeassistant.util import dt as dt_util
 from .room_entities import RoomEntity,setup_rooms,publish
 
 async def async_setup_entry(hass,entry,async_add_entities):
-    await setup_rooms(hass,entry,async_add_entities,lambda m,e,r:[RoomClimate(m,e,r)])
+    await setup_rooms(hass, entry, RoomClimate, (("climate", ""),))
 
 class RoomClimate(RoomEntity,ClimateEntity):
     _attr_native_temperature_unit=UnitOfTemperature.CELSIUS
@@ -16,8 +16,6 @@ class RoomClimate(RoomEntity,ClimateEntity):
     _attr_supported_features=ClimateEntityFeature.TARGET_TEMPERATURE | ClimateEntityFeature.PRESET_MODE
     _attr_hvac_modes=[HVACMode.HEAT,HVACMode.AUTO]
     _attr_preset_modes=["Automatik","Manuell"]
-    def __init__(self,m,e,r):
-        super().__init__(m,e,r,"climate","")
     @property
     def native_current_temperature(self):
         return self.decision.get("actual_temperature")
@@ -50,7 +48,8 @@ class RoomClimate(RoomEntity,ClimateEntity):
                 "control_active":self.manager.control.permitted(),
                 "regulation_fault":bool(d.get("warnings") or d.get("proposed_actuation",{}).get("warnings") or self.manager.control.status().get("error"))}
     async def change(self,kind,value=None):
-        if not self.room or not self.manager.control.permitted():
+        room = self.room
+        if not room or room.get("kind") == "observation" or not self.manager.control.permitted():
             raise HomeAssistantError("Heizungssteuerung nicht aktiv")
         try:
             await self.manager.set_hold(self.room_id,dt_util.now(),kind,value)
